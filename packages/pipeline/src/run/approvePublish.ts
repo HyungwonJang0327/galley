@@ -2,6 +2,10 @@
 // + 삽화 한 장마다 PNG·일본어 캡션판 PNG·SVG, decisions/illustrations.md)을 posts/<슬러그>/로 복사하고, 주제를 큐 파일의 완료 섹션으로 옮기고(completeTopic), Run을 done으로. posts에는 승인본만 남는다
 // (Run별 이력은 DATA_DIR — decisions/run-execution-model.md). 공개 발행은 여기서 일어나지 않는다(publish-gate).
 //
+// 승인에는 등급이 있다(decisions/approval-kinds.md): 위는 **publishable**(그대로 발행해도 됨)의 일이다. **closed**(끝까지 돌았으나
+// 발행하지 않고 닫음)는 Run만 done으로 닫고 등급·메모를 적는다 — posts에 쓰지 않고 큐 파일·주제 행도 건드리지 않는다(주제는
+// 큐에 그대로 남는다). closed Run은 "Galley가 posts에 쓴 승인"이 아니므로 재승인의 덮어쓰기 근거(직전 승인)로 세지 않는다.
+//
 // 순서: 읽기·검증(부작용 없음) → posts 쓰기 → DB 트랜잭션(QueueItem·Run 갱신이 성공한 뒤 **그 안에서** 큐 파일 쓰기) →
 // (재승인이고 글 제목·삽화 이름이 바뀌었으면) 직전 승인 파일을 DATA_DIR로 옮기기 → 재적재. 옮기기는 **승인이 확정된 뒤**다 — 트랜잭션이
 // 실패하면 옛 승인본이 posts에 그대로 남는다(decisions/topic-slug.md 규칙 4, TS4 리뷰 M1).
@@ -32,7 +36,8 @@ import { PUBLISH_ARTIFACT, THUMBNAIL_ARTIFACT } from '../steps/publishInfoStep.t
 import { VELOG_ARTIFACT } from '../steps/velogStep.ts';
 import { VERIFICATION_ARTIFACT } from '../steps/verifyStep.ts';
 import { ZENN_ARTIFACT } from '../steps/zennStep.ts';
-import { RUN_SUMMARY_SELECT, type ApproveRunFailure } from './runCommands.ts';
+import { APPROVAL_KIND, resolveApproval, type ApprovalInput } from './approvalKind.ts';
+import { RUN_SUMMARY_SELECT, approveRun, type ApproveRunFailure } from './runCommands.ts';
 import type { RunSummary } from './runQueries.ts';
 import { RUN_STATUS, STEP_ORIGIN, applyCommand, isRunStatus, isStepName } from './stateMachine.ts';
 import type { StepName } from './stateMachine.ts';
@@ -67,7 +72,8 @@ export type ApprovePublishResult =
   | {
       ok: true;
       run: RunSummary;
-      postsDir: string;
+      /** 산출물을 쓴 posts 폴더(절대경로). closed 승인은 posts에 쓰지 않아 없다. */
+      postsDir?: string;
       files: string[];
       /** 재승인에서 글 제목·삽화 이름이 바뀌어 DATA_DIR로 옮긴 직전 승인 파일(없으면 빈 배열)과 옮긴 폴더. */
       replaced: string[];
@@ -104,8 +110,17 @@ export function localDate(now: Date): string {
 export async function approveAndPublishRun(
   deps: ApprovePublishDeps,
   runId: string,
+  approval: ApprovalInput,
 ): Promise<ApprovePublishResult> {
   const now = deps.clock?.now() ?? new Date();
+  const resolved = resolveApproval(approval);
+  if (!resolved.ok) return resolved;
+  // closed — Run만 닫는다. 산출물·큐 파일을 읽지도 쓰지도 않는다(상태 판정·경합 방지는 approveRun).
+  if (resolved.kind === APPROVAL_KIND.closed) {
+    const closed = await approveRun(deps.prisma, runId, approval, now);
+    if (!closed.ok) return closed;
+    return { ok: true, run: closed.run, files: [], replaced: [], leftover: [] };
+  }
 
   // 1. Run·주제·단계 출처 — 상태 판정은 상태 머신.
   const run = await deps.prisma.run.findUnique({
@@ -223,7 +238,14 @@ export async function approveAndPublishRun(
 
   // 4. posts 쓰기 — 폴더가 있으면 Galley가 쓴 것(이 주제의 승인된 Run이 같은 슬러그에 있음)일 때만 덮어쓴다.
   const priorApproved = await deps.prisma.run.findFirst({
-    where: { topicId: run.topicId, topicSlug: slug, status: RUN_STATUS.done, id: { not: run.id } },
+    where: {
+      topicId: run.topicId,
+      topicSlug: slug,
+      status: RUN_STATUS.done,
+      id: { not: run.id },
+      // closed 승인은 posts에 쓰지 않았다 — 그 폴더를 Galley 것으로 볼 근거가 아니다. null은 등급 도입 전의 승인(posts에 썼다).
+      OR: [{ approvalKind: null }, { approvalKind: APPROVAL_KIND.publishable }],
+    },
     orderBy: { attempt: 'desc' },
     select: {
       id: true,
@@ -296,7 +318,13 @@ export async function approveAndPublishRun(
       // 읽은 상태를 조건에 — 그새 수정 지시가 끼어들었으면 0건이고, 주제 갱신까지 되돌린다(approveRun과 같은 규칙).
       const { count } = await tx.run.updateMany({
         where: { id: run.id, status: run.status },
-        data: { status: decision.status, finishedAt: now, workerId: null },
+        data: {
+          status: decision.status,
+          finishedAt: now,
+          workerId: null,
+          approvalKind: resolved.kind,
+          approvalNote: resolved.note,
+        },
       });
       if (count === 0) throw new Rollback();
       await deps.storage.writeQueueFile(serializeQueue(moved.queue));

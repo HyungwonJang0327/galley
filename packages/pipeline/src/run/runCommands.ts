@@ -12,6 +12,7 @@ import {
   type ReviewAnswerItem,
   type ReviewAnswerSetFailure,
 } from '../review/answerSet.ts';
+import { resolveApproval, type ApprovalFailure, type ApprovalInput } from './approvalKind.ts';
 import { resolveCarriedSources } from './carriedSources.ts';
 import type { RunSummary } from './runQueries.ts';
 import { startRerunIn, type StartRerunFailure } from './startRerun.ts';
@@ -72,20 +73,24 @@ function instructionTooLong(instruction: string): boolean {
 
 // ── 승인 ─────────────────────────────────────────────────────────────────────
 
-export type ApproveRunFailure = 'RUN_NOT_FOUND' | CommandFailure;
+export type ApproveRunFailure = 'RUN_NOT_FOUND' | CommandFailure | ApprovalFailure;
 export type ApproveRunResult =
   { ok: true; run: RunSummary } | { ok: false; code: ApproveRunFailure };
 
 /**
- * 승인 — Run을 `done`으로 끝낸다. 승인 대기가 아니면 `NOT_PENDING_APPROVAL`.
+ * 승인 — Run을 `done`으로 끝내고 등급·판정 메모를 같이 적는다(decisions/approval-kinds.md). 등급은 필수이고
+ * closed인데 메모가 비면 `APPROVAL_NOTE_REQUIRED`. 승인 대기가 아니면 `NOT_PENDING_APPROVAL`.
  * 갱신은 **읽은 상태를 조건에 넣은 updateMany**로 한다 — 읽고 쓰는 사이에 상태가 바뀌었으면
  * 0건이 되고, 그때는 다시 읽어 지금 상태로 거절한다(두 번 승인·승인과 수정 지시 경합 방지).
  */
 export async function approveRun(
   prisma: PrismaClient,
   runId: string,
+  approval: ApprovalInput,
   now: Date = new Date(),
 ): Promise<ApproveRunResult> {
+  const resolved = resolveApproval(approval);
+  if (!resolved.ok) return resolved;
   const current = await prisma.run.findUnique({ where: { id: runId }, select: { status: true } });
   if (!current) return { ok: false, code: 'RUN_NOT_FOUND' };
   if (!isRunStatus(current.status)) return { ok: false, code: 'NOT_PENDING_APPROVAL' };
@@ -95,7 +100,13 @@ export async function approveRun(
 
   const { count } = await prisma.run.updateMany({
     where: { id: runId, status: current.status },
-    data: { status: decision.status, finishedAt: now, workerId: null },
+    data: {
+      status: decision.status,
+      finishedAt: now,
+      workerId: null,
+      approvalKind: resolved.kind,
+      approvalNote: resolved.note,
+    },
   });
   if (count === 0) return { ok: false, code: 'NOT_PENDING_APPROVAL' };
 

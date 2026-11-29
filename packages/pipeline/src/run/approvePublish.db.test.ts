@@ -21,6 +21,7 @@ import { VELOG_ARTIFACT } from '../steps/velogStep.ts';
 import { VERIFICATION_ARTIFACT } from '../steps/verifyStep.ts';
 import { ZENN_ARTIFACT } from '../steps/zennStep.ts';
 import { approveAndPublishRun, localDate, type ApprovePublishDeps } from './approvePublish.ts';
+import { APPROVAL_NOTE_MAX_CHARS, type ApprovalInput } from './approvalKind.ts';
 import {
   RUN_STATUS,
   STEP_ORDER,
@@ -28,6 +29,8 @@ import {
   STEP_STATUS,
   type RunStatus,
 } from './stateMachine.ts';
+
+const PUBLISHABLE: ApprovalInput = { kind: 'publishable' };
 
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -210,7 +213,7 @@ describe('approveAndPublishRun', () => {
         signal: new AbortController().signal,
       });
 
-    const result = await approveAndPublishRun(deps, run.id);
+    const result = await approveAndPublishRun(deps, run.id, PUBLISHABLE);
 
     expect(result).toMatchObject({ ok: true, run: { status: RUN_STATUS.done } });
     const files = (await readdir(join(blogDir, 'posts', SLUG))).sort();
@@ -239,7 +242,7 @@ describe('approveAndPublishRun', () => {
   test('posts에 7개 파일, 큐 파일 완료 줄, QueueItem 완료(같은 행), Run done', async () => {
     const run = await finishedRun();
 
-    const result = await approveAndPublishRun(deps, run.id);
+    const result = await approveAndPublishRun(deps, run.id, PUBLISHABLE);
 
     const dir = join(blogDir, 'posts', SLUG);
     expect(result).toMatchObject({
@@ -307,7 +310,7 @@ describe('approveAndPublishRun', () => {
     await artifacts.writeBytes(SLUG, second.id, THUMBNAIL_ARTIFACT, PNG);
     await writeIllustrations(second.id, []);
 
-    const result = await approveAndPublishRun(deps, second.id);
+    const result = await approveAndPublishRun(deps, second.id, PUBLISHABLE);
 
     expect(result.ok).toBe(true);
     const dir = join(blogDir, 'posts', SLUG);
@@ -325,7 +328,7 @@ describe('approveAndPublishRun', () => {
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, '손으로.md'), 'x');
 
-    const result = await approveAndPublishRun(deps, run.id);
+    const result = await approveAndPublishRun(deps, run.id, PUBLISHABLE);
 
     expect(result).toEqual({ ok: false, code: 'POSTS_DIR_EXISTS', detail: dir });
     expect(await readdir(dir)).toEqual(['손으로.md']);
@@ -364,7 +367,7 @@ describe('approveAndPublishRun', () => {
 
     async function approvedThenReverted() {
       const first = await finishedRun();
-      expect((await approveAndPublishRun(deps, first.id)).ok).toBe(true);
+      expect((await approveAndPublishRun(deps, first.id, PUBLISHABLE)).ok).toBe(true);
       await revertTopic();
       return first;
     }
@@ -376,7 +379,7 @@ describe('approveAndPublishRun', () => {
       const second = await finishedRun({ withArtifacts: false });
       await writeArtifacts(second.id, '무한 스크롤을 다시 쓰다');
 
-      const result = await approveAndPublishRun(deps, second.id);
+      const result = await approveAndPublishRun(deps, second.id, PUBLISHABLE);
 
       const into = join(dataDir, 'replaced', SLUG, second.id);
       expect(result).toMatchObject({ ok: true, leftover: [], replacedDir: into });
@@ -390,7 +393,7 @@ describe('approveAndPublishRun', () => {
       await approvedThenReverted();
       const second = await finishedRun();
 
-      const result = await approveAndPublishRun(deps, second.id);
+      const result = await approveAndPublishRun(deps, second.id, PUBLISHABLE);
 
       expect(result).toMatchObject({ ok: true, replaced: [], leftover: [] });
       if (!result.ok) return;
@@ -404,7 +407,7 @@ describe('approveAndPublishRun', () => {
       const second = await finishedRun({ withArtifacts: false });
       await writeArtifacts(second.id, '무한 스크롤을 다시 쓰다');
 
-      const result = await approveAndPublishRun(deps, second.id);
+      const result = await approveAndPublishRun(deps, second.id, PUBLISHABLE);
 
       expect(result).toMatchObject({ ok: true, replaced: [], leftover: [] });
       expect(await readdir(join(blogDir, 'posts', SLUG))).toHaveLength(12);
@@ -414,7 +417,7 @@ describe('approveAndPublishRun', () => {
       await approvedThenReverted();
       const second = await finishedRun({ withArtifacts: false });
       await writeArtifacts(second.id, '둘째 제목');
-      expect((await approveAndPublishRun(deps, second.id)).ok).toBe(true);
+      expect((await approveAndPublishRun(deps, second.id, PUBLISHABLE)).ok).toBe(true);
       // 첫 제목 이름의 파일이 폴더에 (다시) 있다 — 사람이 넣었거나 정리 전의 잔여.
       const dir = join(blogDir, 'posts', SLUG);
       await writeFile(join(dir, '무한_스크롤_미리_불러오기.md'), '남은 옛 본문', 'utf8');
@@ -422,7 +425,7 @@ describe('approveAndPublishRun', () => {
       const third = await finishedRun({ withArtifacts: false });
       await writeArtifacts(third.id, '셋째 제목');
 
-      const result = await approveAndPublishRun(deps, third.id);
+      const result = await approveAndPublishRun(deps, third.id, PUBLISHABLE);
 
       if (!result.ok) throw new Error(result.code);
       expect(result.replaced).toContain('둘째_제목.md');
@@ -442,12 +445,12 @@ describe('approveAndPublishRun', () => {
         where: { runId: carried.id, name: 'publishInfo' },
         data: { origin: STEP_ORIGIN.carried, sourceRunId: source.id },
       });
-      expect((await approveAndPublishRun(deps, carried.id)).ok).toBe(true);
+      expect((await approveAndPublishRun(deps, carried.id, PUBLISHABLE)).ok).toBe(true);
       await revertTopic();
       const next = await finishedRun({ withArtifacts: false });
       await writeArtifacts(next.id, '무한 스크롤을 다시 쓰다');
 
-      const result = await approveAndPublishRun(deps, next.id);
+      const result = await approveAndPublishRun(deps, next.id, PUBLISHABLE);
 
       if (!result.ok) throw new Error(result.code);
       expect([...result.replaced].sort()).toEqual([...OLD].sort());
@@ -465,7 +468,7 @@ describe('approveAndPublishRun', () => {
         },
       };
 
-      await expect(approveAndPublishRun(failing, second.id)).rejects.toThrow('EACCES');
+      await expect(approveAndPublishRun(failing, second.id, PUBLISHABLE)).rejects.toThrow('EACCES');
 
       const names = await readdir(join(blogDir, 'posts', SLUG));
       for (const name of OLD) expect(names, name).toContain(name);
@@ -484,7 +487,7 @@ describe('approveAndPublishRun', () => {
         },
       };
 
-      const result = await approveAndPublishRun(throwing, second.id);
+      const result = await approveAndPublishRun(throwing, second.id, PUBLISHABLE);
 
       expect(result).toMatchObject({ ok: true, replaced: [], leftover: [] });
       expect(await readdir(join(blogDir, 'posts', SLUG))).toHaveLength(12);
@@ -493,7 +496,7 @@ describe('approveAndPublishRun', () => {
 
   test('이 주제의 승인된 Run이 같은 슬러그에 있으면 덮어쓴다(재승인)', async () => {
     const first = await finishedRun();
-    expect((await approveAndPublishRun(deps, first.id)).ok).toBe(true);
+    expect((await approveAndPublishRun(deps, first.id, PUBLISHABLE)).ok).toBe(true);
     // 승인 뒤 주제는 완료 — 재실행·재승인 시나리오를 흉내내려면 큐를 대기로 되돌린다.
     await writeFile(join(blogDir, '주제_큐.md'), QUEUE, 'utf8');
     await prisma.queueItem.update({
@@ -508,7 +511,7 @@ describe('approveAndPublishRun', () => {
       '# 무한 스크롤 미리 불러오기\n\n고친 본문\n',
     );
 
-    const result = await approveAndPublishRun(deps, second.id);
+    const result = await approveAndPublishRun(deps, second.id, PUBLISHABLE);
 
     expect(result.ok).toBe(true);
     expect(
@@ -540,7 +543,7 @@ describe('approveAndPublishRun', () => {
       const run = await finishedRun();
       await writeIllustrations(run.id, ['illust1_표_분리', 'illust2_cursor']);
 
-      const result = await approveAndPublishRun(deps, run.id);
+      const result = await approveAndPublishRun(deps, run.id, PUBLISHABLE);
 
       expect(result.ok).toBe(true);
       const names = [...ILLUST_FILES('illust1_표_분리'), ...ILLUST_FILES('illust2_cursor')];
@@ -564,7 +567,7 @@ describe('approveAndPublishRun', () => {
       });
       await writeIllustrations(run.id, ['illust1_이_Run_것이_아님']);
 
-      expect((await approveAndPublishRun(deps, run.id)).ok).toBe(true);
+      expect((await approveAndPublishRun(deps, run.id, PUBLISHABLE)).ok).toBe(true);
       expect((await readdir(postsDir())).sort()).toEqual(
         [...BASE, ...ILLUST_FILES('illust1_출처')].sort(),
       );
@@ -575,26 +578,26 @@ describe('approveAndPublishRun', () => {
       await prisma.runStep.deleteMany({ where: { runId: run.id, name: 'illustration' } });
       await artifacts.remove(SLUG, run.id, ILLUSTRATIONS_MANIFEST);
 
-      expect((await approveAndPublishRun(deps, run.id)).ok).toBe(true);
+      expect((await approveAndPublishRun(deps, run.id, PUBLISHABLE)).ok).toBe(true);
       expect((await readdir(postsDir())).sort()).toEqual([...BASE].sort());
     });
 
     test('목록이 없거나 깨졌거나 그림이 하나라도 없으면 ARTIFACT_MISSING(파일명) — 부작용 없음', async () => {
       const run = await finishedRun();
       await artifacts.remove(SLUG, run.id, ILLUSTRATIONS_MANIFEST);
-      expect(await approveAndPublishRun(deps, run.id)).toEqual({
+      expect(await approveAndPublishRun(deps, run.id, PUBLISHABLE)).toEqual({
         ok: false,
         code: 'ARTIFACT_MISSING',
         detail: ILLUSTRATIONS_MANIFEST,
       });
       await artifacts.write(SLUG, run.id, ILLUSTRATIONS_MANIFEST, '{ nope');
-      expect(await approveAndPublishRun(deps, run.id)).toMatchObject({
+      expect(await approveAndPublishRun(deps, run.id, PUBLISHABLE)).toMatchObject({
         code: 'ARTIFACT_MISSING',
         detail: ILLUSTRATIONS_MANIFEST,
       });
       await writeIllustrations(run.id, ['illust1_a']);
       await artifacts.remove(SLUG, run.id, 'illust1_ja.png');
-      expect(await approveAndPublishRun(deps, run.id)).toEqual({
+      expect(await approveAndPublishRun(deps, run.id, PUBLISHABLE)).toEqual({
         ok: false,
         code: 'ARTIFACT_MISSING',
         detail: 'illust1_ja.png',
@@ -605,13 +608,13 @@ describe('approveAndPublishRun', () => {
     test('재승인에서 이름이 바뀐 옛 삽화만 DATA_DIR/replaced로 옮긴다 — 글 제목이 같아도, 같은 이름은 덮어쓴다', async () => {
       const first = await finishedRun();
       await writeIllustrations(first.id, ['illust1_같은', 'illust2_옛']);
-      expect((await approveAndPublishRun(deps, first.id)).ok).toBe(true);
+      expect((await approveAndPublishRun(deps, first.id, PUBLISHABLE)).ok).toBe(true);
       await revert();
       await writeFile(join(postsDir(), 'illust9_사람.png'), '사람이 넣은 그림', 'utf8');
       const second = await finishedRun();
       await writeIllustrations(second.id, ['illust1_같은', 'illust2_새']);
 
-      const result = await approveAndPublishRun(deps, second.id);
+      const result = await approveAndPublishRun(deps, second.id, PUBLISHABLE);
 
       const into = join(dataDir, 'replaced', SLUG, second.id);
       expect(result).toMatchObject({ ok: true, leftover: [], replacedDir: into });
@@ -631,13 +634,13 @@ describe('approveAndPublishRun', () => {
     test('직전 승인이 삽화 단계 없는 옛 Run이면 삽화는 아무것도 옮기지 않는다', async () => {
       const first = await finishedRun();
       await prisma.runStep.deleteMany({ where: { runId: first.id, name: 'illustration' } });
-      expect((await approveAndPublishRun(deps, first.id)).ok).toBe(true);
+      expect((await approveAndPublishRun(deps, first.id, PUBLISHABLE)).ok).toBe(true);
       await revert();
       await writeFile(join(postsDir(), 'illust1_사람.png'), '사람이 넣은 그림', 'utf8');
       const second = await finishedRun();
       await writeIllustrations(second.id, ['illust1_새']);
 
-      const result = await approveAndPublishRun(deps, second.id);
+      const result = await approveAndPublishRun(deps, second.id, PUBLISHABLE);
 
       expect(result).toMatchObject({ ok: true, replaced: [], leftover: [] });
       expect((await readdir(postsDir())).sort()).toEqual(
@@ -650,7 +653,7 @@ describe('approveAndPublishRun', () => {
     const run = await finishedRun();
     await artifacts.remove(SLUG, run.id, ZENN_ARTIFACT);
 
-    expect(await approveAndPublishRun(deps, run.id)).toEqual({
+    expect(await approveAndPublishRun(deps, run.id, PUBLISHABLE)).toEqual({
       ok: false,
       code: 'ARTIFACT_MISSING',
       detail: ZENN_ARTIFACT,
@@ -661,7 +664,7 @@ describe('approveAndPublishRun', () => {
   test('근거 번들이 없으면 ARTIFACT_MISSING(evidence)', async () => {
     const run = await finishedRun();
     await evidence.remove(SLUG, run.id);
-    expect(await approveAndPublishRun(deps, run.id)).toMatchObject({
+    expect(await approveAndPublishRun(deps, run.id, PUBLISHABLE)).toMatchObject({
       code: 'ARTIFACT_MISSING',
       detail: 'evidence',
     });
@@ -670,7 +673,7 @@ describe('approveAndPublishRun', () => {
   test('썸네일이 없으면(B3b 전 Run) ARTIFACT_MISSING(thumbnail.png)', async () => {
     const run = await finishedRun();
     await artifacts.remove(SLUG, run.id, THUMBNAIL_ARTIFACT);
-    expect(await approveAndPublishRun(deps, run.id)).toEqual({
+    expect(await approveAndPublishRun(deps, run.id, PUBLISHABLE)).toEqual({
       ok: false,
       code: 'ARTIFACT_MISSING',
       detail: THUMBNAIL_ARTIFACT,
@@ -680,7 +683,7 @@ describe('approveAndPublishRun', () => {
   test('발행정보 첫 줄이 형식에 맞지 않으면(옛 Mock 산출물) PUBLISH_TITLE_MISSING', async () => {
     const run = await finishedRun();
     await artifacts.write(SLUG, run.id, PUBLISH_ARTIFACT, '# 무한 스크롤\n단계: publishInfo');
-    expect(await approveAndPublishRun(deps, run.id)).toEqual({
+    expect(await approveAndPublishRun(deps, run.id, PUBLISHABLE)).toEqual({
       ok: false,
       code: 'PUBLISH_TITLE_MISSING',
     });
@@ -690,7 +693,7 @@ describe('approveAndPublishRun', () => {
     const run = await finishedRun();
     await writeFile(join(blogDir, '주제_큐.md'), QUEUE.replace('- 무한 스크롤 (spacehome)\n', ''));
 
-    expect(await approveAndPublishRun(deps, run.id)).toEqual({
+    expect(await approveAndPublishRun(deps, run.id, PUBLISHABLE)).toEqual({
       ok: false,
       code: 'TOPIC_NOT_IN_QUEUE',
       detail: 'waiting',
@@ -701,7 +704,7 @@ describe('approveAndPublishRun', () => {
   test('주제가 이미 완료면 TOPIC_NOT_IN_QUEUE(완료)', async () => {
     const run = await finishedRun();
     await prisma.queueItem.update({ where: { id: topicId }, data: { status: 'done' } });
-    expect(await approveAndPublishRun(deps, run.id)).toMatchObject({
+    expect(await approveAndPublishRun(deps, run.id, PUBLISHABLE)).toMatchObject({
       code: 'TOPIC_NOT_IN_QUEUE',
       detail: 'done',
     });
@@ -717,7 +720,7 @@ describe('approveAndPublishRun', () => {
       },
     };
 
-    await expect(approveAndPublishRun(failing, run.id)).rejects.toThrow('EACCES');
+    await expect(approveAndPublishRun(failing, run.id, PUBLISHABLE)).rejects.toThrow('EACCES');
 
     expect((await prisma.run.findUniqueOrThrow({ where: { id: run.id } })).status).toBe(
       RUN_STATUS.pendingApproval,
@@ -743,7 +746,7 @@ describe('approveAndPublishRun', () => {
       },
     };
 
-    expect(await approveAndPublishRun(racing, run.id)).toEqual({
+    expect(await approveAndPublishRun(racing, run.id, PUBLISHABLE)).toEqual({
       ok: false,
       code: 'NOT_PENDING_APPROVAL',
     });
@@ -768,7 +771,7 @@ describe('approveAndPublishRun', () => {
       },
     };
 
-    const result = await approveAndPublishRun(flaky, run.id);
+    const result = await approveAndPublishRun(flaky, run.id, PUBLISHABLE);
 
     expect(result.ok).toBe(true);
     expect((await prisma.run.findUniqueOrThrow({ where: { id: run.id } })).status).toBe(
@@ -785,7 +788,7 @@ describe('approveAndPublishRun', () => {
     await importQueueFromFile({ storage, prisma });
     const run = await finishedRun();
 
-    expect((await approveAndPublishRun(deps, run.id)).ok).toBe(true);
+    expect((await approveAndPublishRun(deps, run.id, PUBLISHABLE)).ok).toBe(true);
 
     const queue = await readFile(join(blogDir, '주제_큐.md'), 'utf8');
     expect(queue).toContain(`- ${TODAY} [A-2] 무한 스크롤 미리 불러오기 (posts/${SLUG})\n`);
@@ -801,7 +804,7 @@ describe('approveAndPublishRun', () => {
     '%s Run은 승인하지 못한다',
     async (status) => {
       const run = await finishedRun({ status });
-      expect(await approveAndPublishRun(deps, run.id)).toEqual({
+      expect(await approveAndPublishRun(deps, run.id, PUBLISHABLE)).toEqual({
         ok: false,
         code: 'NOT_PENDING_APPROVAL',
       });
@@ -809,9 +812,151 @@ describe('approveAndPublishRun', () => {
   );
 
   test('없는 Run이면 RUN_NOT_FOUND', async () => {
-    expect(await approveAndPublishRun(deps, 'no-such-run')).toEqual({
+    expect(await approveAndPublishRun(deps, 'no-such-run', PUBLISHABLE)).toEqual({
       ok: false,
       code: 'RUN_NOT_FOUND',
+    });
+  });
+});
+
+describe('approveAndPublishRun — 승인 등급(decisions/approval-kinds.md)', () => {
+  const CLOSED: ApprovalInput = { kind: 'closed', note: '  문장 결이 달라 발행하지 않음 ' };
+
+  test('publishable — posts·큐 완료 이동까지 하고 Run에 등급과 메모(선택)를 적는다', async () => {
+    const run = await finishedRun();
+
+    const result = await approveAndPublishRun(deps, run.id, {
+      kind: 'publishable',
+      note: '그대로 올림',
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      run: { status: RUN_STATUS.done },
+      postsDir: join(blogDir, 'posts', SLUG),
+    });
+    expect(await prisma.run.findUniqueOrThrow({ where: { id: run.id } })).toMatchObject({
+      status: RUN_STATUS.done,
+      approvalKind: 'publishable',
+      approvalNote: '그대로 올림',
+    });
+    // 메모 없이도 된다 — null로 남는다.
+    await prisma.run.deleteMany();
+    await rm(join(blogDir, 'posts'), { recursive: true });
+    await writeFile(join(blogDir, '주제_큐.md'), QUEUE, 'utf8');
+    await prisma.queueItem.update({
+      where: { id: topicId },
+      data: { title: '무한 스크롤 (spacehome)', status: 'waiting', completedOn: null, order: 0 },
+    });
+    const bare = await finishedRun();
+    expect((await approveAndPublishRun(deps, bare.id, PUBLISHABLE)).ok).toBe(true);
+    expect(await prisma.run.findUniqueOrThrow({ where: { id: bare.id } })).toMatchObject({
+      approvalKind: 'publishable',
+      approvalNote: null,
+    });
+  });
+
+  test('closed — Run만 done으로 닫는다: posts에 쓰지 않고 큐 파일·주제 행은 그대로', async () => {
+    const run = await finishedRun();
+    const queueBefore = await readFile(join(blogDir, '주제_큐.md'), 'utf8');
+
+    const result = await approveAndPublishRun(deps, run.id, CLOSED);
+
+    expect(result).toEqual({
+      ok: true,
+      run: expect.objectContaining({ id: run.id, status: RUN_STATUS.done }),
+      files: [],
+      replaced: [],
+      leftover: [],
+    });
+    expect(await prisma.run.findUniqueOrThrow({ where: { id: run.id } })).toMatchObject({
+      status: RUN_STATUS.done,
+      finishedAt: NOW,
+      approvalKind: 'closed',
+      approvalNote: '문장 결이 달라 발행하지 않음',
+    });
+    await expect(readdir(join(blogDir, 'posts'))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await readFile(join(blogDir, '주제_큐.md'), 'utf8')).toBe(queueBefore);
+    expect(await prisma.queueItem.findUniqueOrThrow({ where: { id: topicId } })).toMatchObject({
+      status: 'waiting',
+      completedOn: null,
+    });
+  });
+
+  test('closed는 산출물이 DATA_DIR에 없어도 닫힌다(읽지 않는다)', async () => {
+    const run = await finishedRun({ withArtifacts: false });
+
+    expect((await approveAndPublishRun(deps, run.id, CLOSED)).ok).toBe(true);
+  });
+
+  test.each([undefined, '', ' \n '])(
+    'closed + 메모 없음(%j) → 거부, Run은 승인 대기로 남는다',
+    async (note) => {
+      const run = await finishedRun();
+
+      expect(
+        await approveAndPublishRun(deps, run.id, {
+          kind: 'closed',
+          ...(note === undefined ? {} : { note }),
+        }),
+      ).toEqual({ ok: false, code: 'APPROVAL_NOTE_REQUIRED' });
+      expect(await prisma.run.findUniqueOrThrow({ where: { id: run.id } })).toMatchObject({
+        status: RUN_STATUS.pendingApproval,
+        approvalKind: null,
+        approvalNote: null,
+      });
+    },
+  );
+
+  test('메모가 상한을 넘으면 거부 — 어느 등급이든 아무것도 쓰지 않는다', async () => {
+    const run = await finishedRun();
+    const note = '가'.repeat(APPROVAL_NOTE_MAX_CHARS + 1);
+
+    expect(await approveAndPublishRun(deps, run.id, { kind: 'publishable', note })).toEqual({
+      ok: false,
+      code: 'APPROVAL_NOTE_TOO_LONG',
+    });
+    await expect(readdir(join(blogDir, 'posts'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  test('승인 대기가 아닌 Run은 closed로도 닫지 못한다', async () => {
+    const run = await finishedRun({ status: RUN_STATUS.failed });
+
+    expect(await approveAndPublishRun(deps, run.id, CLOSED)).toEqual({
+      ok: false,
+      code: 'NOT_PENDING_APPROVAL',
+    });
+    expect(await approveAndPublishRun(deps, 'no-such-run', CLOSED)).toEqual({
+      ok: false,
+      code: 'RUN_NOT_FOUND',
+    });
+  });
+
+  test('closed 승인은 "Galley가 쓴 폴더"의 근거가 아니다 — 다음 publishable 승인이 남의 폴더를 덮어쓰지 않는다', async () => {
+    const first = await finishedRun();
+    expect((await approveAndPublishRun(deps, first.id, CLOSED)).ok).toBe(true);
+    // 그 사이 다른 작업(사람·스케줄)이 같은 슬러그 폴더에 글을 썼다.
+    const dir = join(blogDir, 'posts', SLUG);
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, '손으로.md'), 'x');
+    const second = await finishedRun();
+
+    expect(await approveAndPublishRun(deps, second.id, PUBLISHABLE)).toEqual({
+      ok: false,
+      code: 'POSTS_DIR_EXISTS',
+      detail: dir,
+    });
+    expect(await readdir(dir)).toEqual(['손으로.md']);
+  });
+
+  test('closed로 닫은 주제는 큐에 남아 있어 다음 시도를 publishable로 승인할 수 있다', async () => {
+    const first = await finishedRun();
+    expect((await approveAndPublishRun(deps, first.id, CLOSED)).ok).toBe(true);
+    const second = await finishedRun();
+
+    expect(await approveAndPublishRun(deps, second.id, PUBLISHABLE)).toMatchObject({
+      ok: true,
+      postsDir: join(blogDir, 'posts', SLUG),
     });
   });
 });

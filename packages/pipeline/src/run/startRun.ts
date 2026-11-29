@@ -6,6 +6,7 @@ import type { ModelRegistry } from '../model/ModelRegistry.ts';
 import { stripTopicHints } from '../queue/normalizeTitle.ts';
 import { postsPointerSlug } from '../queue/postsPointer.ts';
 import { slugForTopicTitle } from '../queue/topicSlug.ts';
+import { APPROVAL_KIND } from './approvalKind.ts';
 import type { RunSummary } from './runQueries.ts';
 import { getDefaultModel } from '../settings/settings.ts';
 import { RUN_STATUS } from './stateMachine.ts';
@@ -130,7 +131,12 @@ async function inheritedSlug(prisma: PrismaClient, topicId: string): Promise<str
   const select = { topicSlug: true } as const;
   const orderBy = { attempt: 'desc' } as const;
   const approved = await prisma.run.findFirst({
-    where: { topicId, status: RUN_STATUS.done },
+    // closed 승인(발행하지 않고 닫음)은 posts에 쓰지 않았다 — "폴더가 있는 슬러그"로 세지 않는다. null은 등급 도입 전의 승인.
+    where: {
+      topicId,
+      status: RUN_STATUS.done,
+      OR: [{ approvalKind: null }, { approvalKind: APPROVAL_KIND.publishable }],
+    },
     orderBy,
     select,
   });
