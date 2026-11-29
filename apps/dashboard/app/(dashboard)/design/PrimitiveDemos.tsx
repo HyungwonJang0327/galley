@@ -714,6 +714,38 @@ export function PopoverDemo() {
   );
 }
 
+// Dialog 안의 Popover(P7i): Esc·Dialog 안쪽 클릭은 팝오버만, Dialog 밖(배경) 클릭은 둘 다 닫는다. verify:layout(popover-in-dialog.mjs)이
+// 트리거 글자("팝오버 든 Dialog 열기"·"Dialog 안 팝오버")와 Dialog 제목("팝오버 든 Dialog")에 결합한다.
+export function PopoverInDialogDemo() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={setOpen}
+      title="팝오버 든 Dialog"
+      description="안쪽 팝오버가 열린 동안 Esc와 이 안쪽 클릭은 팝오버만 닫는다."
+      closeLabel="닫기"
+      trigger={
+        <Button variant="secondary" size="sm">
+          팝오버 든 Dialog 열기
+        </Button>
+      }
+      footer={<Button onClick={() => setOpen(false)}>확인</Button>}
+    >
+      <Popover
+        title="Dialog 안 팝오버"
+        trigger={
+          <Button variant="secondary" size="sm">
+            Dialog 안 팝오버
+          </Button>
+        }
+      >
+        Dialog 위에 뜬다.
+      </Popover>
+    </Dialog>
+  );
+}
+
 export function PopoverAtBottomDemo() {
   return (
     <Popover
