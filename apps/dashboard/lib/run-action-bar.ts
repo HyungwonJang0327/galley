@@ -54,8 +54,15 @@ export interface ApprovalNotice {
  * 옮긴 파일(replaced)·남은 파일(leftover)은 decisions/topic-slug.md 규칙 4의 결과 — 남은 게 있으면 warning.
  */
 export function describeApproval(
-  result: Pick<ApprovedRun, 'postsDir' | 'replaced' | 'replacedDir' | 'leftover'>,
+  result: Pick<ApprovedRun, 'approvalKind' | 'postsDir' | 'replaced' | 'replacedDir' | 'leftover'>,
 ): ApprovalNotice {
+  // 닫은 승인 — posts에 쓰지 않았고 주제는 큐에 그대로다(decisions/approval-kinds.md).
+  if (result.approvalKind === 'closed' || result.postsDir === undefined)
+    return {
+      tone: 'success',
+      title: '발행하지 않고 닫았습니다(승인 · 사이클 종료).',
+      lines: ['blog 폴더에는 아무것도 쓰지 않았고, 주제는 큐에 그대로 있습니다.'],
+    };
   const lines = [`산출물을 썼습니다 → ${result.postsDir}`];
   if (result.replaced.length > 0) {
     const where = result.replacedDir === undefined ? '' : ` → ${result.replacedDir}`;
@@ -70,7 +77,7 @@ export function describeApproval(
   }
   return {
     tone: result.leftover.length > 0 ? 'warning' : 'success',
-    title: '승인했습니다. 공개 발행은 일어나지 않았습니다.',
+    title: '승인했습니다(발행 가능). 공개 발행은 일어나지 않았습니다.',
     lines,
   };
 }

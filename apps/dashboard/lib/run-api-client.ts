@@ -54,8 +54,14 @@ async function post<T>(path: string, body: unknown, what: string): Promise<ApiRe
   }
 }
 
-export function approveRun(runId: string): Promise<ApiResult<ApprovedRun>> {
-  return post(`/api/runs/${encodeURIComponent(runId)}/approve`, undefined, '승인');
+/** 승인 등급(DB 값 그대로) — 등급은 필수, 메모는 closed일 때 필수(decisions/approval-kinds.md). */
+export interface ApproveRequest {
+  kind: 'publishable' | 'closed';
+  note?: string;
+}
+
+export function approveRun(runId: string, body: ApproveRequest): Promise<ApiResult<ApprovedRun>> {
+  return post(`/api/runs/${encodeURIComponent(runId)}/approve`, body, '승인');
 }
 
 export function planRerun(runId: string, body: RerunRequest): Promise<ApiResult<RerunPlanView>> {

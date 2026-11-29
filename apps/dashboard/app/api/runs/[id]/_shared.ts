@@ -1,7 +1,14 @@
 // /api/runs/[id]/* 핸들러들이 같이 쓰는 것 — 응답 봉투, 본문 파싱, 코드→HTTP 상태.
 // 상태 표는 decisions/error-handling.md "HTTP 상태 매핑": 형식 400 · 없음 404 · 상태 충돌 409 · 그 밖 500.
 import 'server-only';
-import { INSTRUCTION_MAX_LENGTH, isStepName, type StepName } from '@galley/pipeline';
+import {
+  APPROVAL_NOTE_MAX_CHARS,
+  INSTRUCTION_MAX_LENGTH,
+  isApprovalKind,
+  isStepName,
+  type ApprovalInput,
+  type StepName,
+} from '@galley/pipeline';
 import type {
   RunAnswerErrorCode,
   RunApproveErrorCode,
@@ -34,6 +41,9 @@ const STATUS_OF: Record<ErrorCode, number> = {
   MODEL_UNAVAILABLE: 400,
   RUN_NOT_FOUND: 404,
   NOT_PENDING_APPROVAL: 409,
+  // 승인 등급 — 닫는 승인에 메모 없음·메모 길이는 형식 오류.
+  APPROVAL_NOTE_REQUIRED: 400,
+  APPROVAL_NOTE_TOO_LONG: 400,
   NOT_LATEST_ATTEMPT: 409,
   CARRIED_STEP_NOT_SUCCEEDED: 409,
   // 수정 지시의 주제 가드 — 다시 돌려도 승인이 거절할 주제(완료·파일에서 사라짐). 적재 실패는 500.
@@ -76,6 +86,17 @@ export function fail(code: ErrorCode, message: string): Response {
 
 export function ok(data: unknown, status = 200): Response {
   return Response.json({ ok: true, data }, { status });
+}
+
+export const APPROVE_BODY_HINT = `kind("publishable" | "closed")가 필요합니다. note(문자열, ${APPROVAL_NOTE_MAX_CHARS}자 이하)는 closed일 때 필수입니다.`;
+
+/** 승인 본문. 형식만 본다 — 등급은 필수이고 기본값이 없다(메모 필수·길이는 pipeline이 거절한다). */
+export function parseApproveBody(raw: unknown): ApprovalInput | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const { kind, note } = raw as Record<string, unknown>;
+  if (!isApprovalKind(kind)) return null;
+  if (note !== undefined && typeof note !== 'string') return null;
+  return note === undefined ? { kind } : { kind, note };
 }
 
 export interface RerunBody {

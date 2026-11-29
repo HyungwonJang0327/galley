@@ -50,17 +50,37 @@ describe('POST /api/runs/[id]/approve', () => {
   it('승인되면 200과 실행을 돌려준다', async () => {
     approveRunById.mockResolvedValue({ ok: true, data: RUN });
 
-    const response = await approve(request('approve'), context());
+    const response = await approve(request('approve', { kind: 'publishable' }), context());
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, data: RUN });
-    expect(approveRunById).toHaveBeenCalledWith('run_1');
+    expect(approveRunById).toHaveBeenCalledWith('run_1', { kind: 'publishable' });
+  });
+
+  it('닫는 승인은 등급과 메모를 그대로 넘긴다', async () => {
+    approveRunById.mockResolvedValue({ ok: true, data: RUN });
+
+    await approve(request('approve', { kind: 'closed', note: '발행하지 않음' }), context());
+
+    expect(approveRunById).toHaveBeenCalledWith('run_1', { kind: 'closed', note: '발행하지 않음' });
+  });
+
+  it('등급이 없거나 모르는 값·본문 없음·메모가 문자열이 아니면 400 — 기본 등급으로 승인하지 않는다', async () => {
+    for (const body of [undefined, 'not json', {}, { kind: 'done' }, { kind: 'closed', note: 1 }]) {
+      const response = await approve(request('approve', body), context());
+
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.code).toBe('INVALID_BODY');
+    }
+    expect(approveRunById).not.toHaveBeenCalled();
   });
 
   it('없는 실행은 404, 상태·산출물·폴더 충돌은 409, 설정·쓰기 실패는 500', async () => {
     for (const [code, status] of [
       ['RUN_NOT_FOUND', 404],
       ['NOT_PENDING_APPROVAL', 409],
+      ['APPROVAL_NOTE_REQUIRED', 400],
+      ['APPROVAL_NOTE_TOO_LONG', 400],
       ['ARTIFACT_MISSING', 409],
       ['PUBLISH_TITLE_MISSING', 409],
       ['TOPIC_NOT_IN_QUEUE', 409],
@@ -72,7 +92,7 @@ describe('POST /api/runs/[id]/approve', () => {
     ] as const) {
       approveRunById.mockResolvedValue({ ok: false, error: { code, message: '문구' } });
 
-      const response = await approve(request('approve'), context());
+      const response = await approve(request('approve', { kind: 'publishable' }), context());
 
       expect(response.status).toBe(status);
       expect(await response.json()).toEqual({ ok: false, error: { code, message: '문구' } });
