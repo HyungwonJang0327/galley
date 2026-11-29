@@ -94,6 +94,18 @@ export function renderSeriesSystemLine(info: SeriesStepInfo): string {
   return `- 이 글은 "${info.name}" 시리즈 ${info.episodeNo}편입니다${prev}. 이전 편 내용은 한두 문장으로만 요약하고 시리즈 소개·목차는 넣지 않습니다. 시리즈 안내 줄·다음 편 안내는 시스템이 붙이므로 쓰지 않습니다.`;
 }
 
+/**
+ * 본문 단계 전용 — 이 편의 범위. 시리즈 글은 그 편만으로 읽혀야 하고, 다음 편에서 다룰 내용을 미리 쓰지 않는다
+ * (리허설 9차: 1편의 삽질 기록에 2편 주제가 들어갔다). 다음 편이 없으면(마지막 편) 앞 문장만.
+ */
+export function renderSeriesScopeLine(info: SeriesStepInfo): string {
+  const next =
+    info.next === undefined
+      ? ''
+      : ` 다음 편("${info.next.title}")에서 다룰 내용은 본문에도 삽질 기록에도 넣지 않습니다.`;
+  return `- 시리즈 글은 이 편만으로 읽히게 씁니다.${next}`;
+}
+
 const FENCE_OPEN = /^[ ]{0,3}(`{3,}|~{3,})/;
 const FENCE_CLOSE = /^[ ]{0,3}(`{3,}|~{3,})[ \t]*$/;
 

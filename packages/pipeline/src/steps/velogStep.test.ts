@@ -131,6 +131,50 @@ describe('buildVelogPrompt', () => {
   });
 });
 
+describe('buildVelogPrompt — 구조 규칙', () => {
+  const tone = { step: 'velog' as const, text: TONE, hash: 'h' };
+  test('고정 머리에 분량·번호 절·삽질 기록 범위·문두 반복 금지가 늘 들어간다', () => {
+    const { system } = buildVelogPrompt({ topic: { title: 't', slug: 's' }, bundle: BUNDLE, tone });
+    expect(system).toContain('본문 2,000~3,000자(코드 제외), 코드 블록 2~4개');
+    expect(system).toContain('넘치면 주제에서 먼 절부터 줄입니다');
+    expect(system).toContain('보통 3개, 많아도 4개');
+    expect(system).toContain('삽질 기록은 이 글의 주제 안에서 일어난 것만');
+    expect(system).toContain('같은 문두를 반복하지 않습니다');
+    expect(system).not.toContain('시리즈 글은'); // 시리즈가 아니면 범위 줄은 없다
+    expect(system.endsWith(TONE)).toBe(true);
+  });
+
+  test('시리즈 편이면 다음 편 제목을 알리고 그 내용을 넣지 말라고 한다', () => {
+    const { system } = buildVelogPrompt({
+      topic: { title: 't', slug: 's' },
+      bundle: BUNDLE,
+      tone,
+      series: {
+        name: '앱 만들기',
+        episodeNo: 1,
+        total: 6,
+        next: { title: '인증 붙이기 — 웹훅' },
+        alreadyPublished: false,
+      },
+    });
+    expect(system).toContain(
+      '다음 편("인증 붙이기 — 웹훅")에서 다룰 내용은 본문에도 삽질 기록에도 넣지 않습니다.',
+    );
+    expect(system.endsWith(TONE)).toBe(true);
+  });
+
+  test('배경 메모가 있으면 작성자의 조건도 메모에서 쓰라고 한다', () => {
+    const { system } = buildVelogPrompt({
+      topic: { title: 't', slug: 's' },
+      bundle: { ...BUNDLE, background: { chars: 2, text: '혼자', redacted: false } },
+      tone,
+    });
+    expect(system).toContain(
+      '작성자의 조건(혼자 만들었는지, 기간, 사용자가 있는지)은 배경 메모를 우선',
+    );
+  });
+});
+
 describe('buildVelogPrompt — 배경 메모', () => {
   const tone = { step: 'velog' as const, text: TONE, hash: 'h' };
   test('메모가 있으면 근거 묶음 앞에 절로 넣고, SYSTEM에 "서론의 시점·조건은 배경 메모를 우선"을 붙인다', () => {
@@ -141,7 +185,7 @@ describe('buildVelogPrompt — 배경 메모', () => {
       tone,
     });
     expect(system).toContain(
-      '서론의 시점·조건(언제, 어떤 상황, 기간·규모 같은 숫자)은 배경 메모를 우선',
+      '서론의 시점·조건(언제, 어떤 상황, 기간·규모 같은 숫자)과 작성자의 조건',
     );
     expect(system.endsWith(TONE)).toBe(true);
     const memo = prompt.indexOf('# 배경 메모(');
