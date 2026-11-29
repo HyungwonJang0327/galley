@@ -118,6 +118,13 @@ model Run {
   // 답의 글은 사람이 쓴 글이라 원문 그대로(decisions/db-value-language.md 예외). 수정 지시 재실행·첫 실행은 null.
   reviewAnswers String?
 
+  // 승인 등급 — status가 done일 때만 값이 있다(decisions/approval-kinds.md). 승인은 계속 done 하나이고 이 둘이 그 종류를 적는다.
+  // approvalKind: publishable(그대로 발행해도 됨 — posts 복사·큐 완료 이동) | closed(끝까지 돌았으나 발행하지 않고 닫음 — Run만 닫는다).
+  //   어휘는 src/run/approvalKind.ts가 소유. 이 필드가 생기기 전의 승인은 null이다(posts에 쓴 승인).
+  // approvalNote: 사람이 쓴 판정 메모 원문(closed면 필수, publishable이면 선택).
+  approvalKind String?
+  approvalNote String?
+
   startedAt  DateTime  @default(now())
   finishedAt DateTime?
   createdAt  DateTime  @default(now())

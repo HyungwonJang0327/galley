@@ -162,6 +162,13 @@ export type { StartRunInput, StartRunFailure, StartRunResult } from './run/start
 export { startRerun } from './run/startRerun.ts';
 export { approveRun, reviseRun, answerRun, previewRerun } from './run/runCommands.ts';
 export { approveAndPublishRun, localDate } from './run/approvePublish.ts';
+export {
+  APPROVAL_KIND,
+  APPROVAL_NOTE_MAX_CHARS,
+  isApprovalKind,
+  resolveApproval,
+} from './run/approvalKind.ts';
+export type { ApprovalFailure, ApprovalInput, ApprovalKind } from './run/approvalKind.ts';
 export type {
   ApprovePublishDeps,
   ApprovePublishFailure,
