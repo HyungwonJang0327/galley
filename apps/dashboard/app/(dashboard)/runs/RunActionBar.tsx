@@ -1,5 +1,7 @@
 'use client';
-// 실행 상세 하단 바: 단계 Select + 모델 Select(초기값 = 이 실행의 모델, BM8) + 수정 지시 Textarea + 재실행(확인) / 승인(확인).
+// 실행 상세 하단 바: 단계 Select + 모델 Select(초기값 = 이 실행의 모델, BM8) + 수정 지시 Textarea + 재실행(확인) / 승인 둘(확인).
+// 승인에는 등급이 있다(decisions/approval-kinds.md): "승인 · 발행 가능"(posts 복사·큐 완료 이동)과 "승인 · 사이클 종료"(발행하지
+// 않고 Run만 닫음 — 판정 메모 필수). 메모는 확인 Dialog 안에서 받는다.
 // 다른 모델을 고르면 revise 요청에만 modelId를 실어 새 시도의 다시 도는 단계가 그 모델로 돈다(이전 결과를 잇는 단계는
 // 원래 모델 그대로 — 타임라인이 Run 모델과 다른 줄에만 label을 붙인다). 같은 모델이면 보내지 않는다(서버가 잇는다).
 // 판정("승인 대기인가")·단계 라벨은 서버가 props로 넘긴다 — 클라이언트는 pipeline·run-labels를
@@ -10,7 +12,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ActionBar, Button, InlineAlert, Select, Textarea, useConfirm } from 'galley-ui';
-import { approveRun, planRerun, reviseRun } from '../../../lib/run-api-client';
+import { approveRun, planRerun, reviseRun, type ApproveRequest } from '../../../lib/run-api-client';
 import {
   describeApproval,
   describeRerunPlan,
@@ -36,6 +38,8 @@ export interface RunActionBarProps {
   /** 파이프라인 순서의 (이름, 라벨). Select 항목과 확인 Dialog 문구에 쓴다. */
   steps: readonly StepOption[];
   maxLength: number;
+  /** 승인 판정 메모의 상한(글자) — 서버가 pipeline 상수를 넘긴다. */
+  approvalNoteMaxLength: number;
   /** 모델 Select 항목(서버 lib/run-model-options가 만든다 — 실행 시작 Dialog와 같은 목록). */
   modelOptions: readonly RunModelOption[];
   /** 이 실행의 모델 id — 모델 Select 초기값. 실행이 없으면 undefined. */
@@ -51,6 +55,7 @@ export function RunActionBar({
   failedStep,
   steps,
   maxLength,
+  approvalNoteMaxLength,
   modelOptions,
   runModelId,
 }: RunActionBarProps) {
@@ -68,6 +73,9 @@ export function RunActionBar({
   const [approved, setApproved] = useState<ApprovalNotice | null>(null);
   const rerunButton = useRef<HTMLButtonElement | null>(null);
   const approveButton = useRef<HTMLButtonElement | null>(null);
+  const closeButton = useRef<HTMLButtonElement | null>(null);
+  /** 확인 Dialog 안의 판정 메모 — Dialog 내용은 한 번 넘기면 다시 그려지지 않아 비제어 입력의 값을 여기 받아 둔다. */
+  const approvalNote = useRef('');
   /** busy가 풀린 다음 렌더에서 포커스를 되돌릴 버튼. Dialog가 닫히며 돌려준 포커스는 버튼이
    *  disabled인 동안 body로 떨어지므로(Base UI는 tabbable에만 복귀) 여기서 다시 잡는다. */
   const focusAfterBusy = useRef<HTMLButtonElement | null>(null);
@@ -226,21 +234,42 @@ export function RunActionBar({
 
   // 승인: 되돌릴 수 없는 종결이라 확인을 거친다(decisions/layout.md "승인(주요, Dialog 확인)").
   // 승인은 posts/<슬러그>/ 산출물 쓰기와 큐 완료 이동까지 하지만(B3a) 공개 발행은 아니다(decisions/publish-gate.md) — 문구도 그렇게.
-  const onApproveClick = async () => {
+  // 닫는 승인(closed)은 Run만 닫는다 — blog 폴더·큐 파일을 건드리지 않고, 왜 발행하지 않는지 메모가 필수다.
+  const onApproveClick = async (kind: ApproveRequest['kind']) => {
     setMessage(null);
+    approvalNote.current = '';
+    const closing = kind === 'closed';
     const ok = await confirm({
-      title: '승인할까요?',
-      description:
-        '이 초안을 검수 완료로 종결하고, 산출물을 blog 폴더의 posts/<슬러그>/에 쓰고 주제를 큐 파일의 완료 섹션으로 옮깁니다. 공개 발행은 일어나지 않습니다.',
-      confirmLabel: '승인',
+      title: closing ? '발행하지 않고 닫을까요?' : '발행 가능으로 승인할까요?',
+      description: closing
+        ? '이 초안을 승인(사이클 종료)으로 종결합니다. blog 폴더에는 아무것도 쓰지 않고 주제는 큐에 그대로 둡니다. 되돌릴 수 없습니다.'
+        : '이 초안을 검수 완료로 종결하고, 산출물을 blog 폴더의 posts/<슬러그>/에 쓰고 주제를 큐 파일의 완료 섹션으로 옮깁니다. 공개 발행은 일어나지 않습니다.',
+      confirmLabel: closing ? '사이클 종료' : '승인',
       cancelLabel: '취소',
       closeLabel: '닫기',
+      children: (
+        <Textarea
+          aria-label={closing ? '판정 메모(필수)' : '판정 메모(선택)'}
+          placeholder={closing ? '발행하지 않는 이유를 적어 주세요(필수).' : '판정 메모(선택).'}
+          rows={3}
+          maxLength={approvalNoteMaxLength}
+          defaultValue=""
+          onChange={(event) => {
+            approvalNote.current = event.target.value;
+          }}
+        />
+      ),
     });
     if (!ok) return;
+    const note = approvalNote.current.trim();
+    if (closing && note === '') {
+      setMessage('발행하지 않고 닫으려면 판정 메모를 입력해 주세요.');
+      return;
+    }
     const result = await runBusy(
       '승인을 요청하는 중…',
-      () => approveRun(runId),
-      approveButton.current,
+      () => approveRun(runId, note === '' ? { kind } : { kind, note }),
+      closing ? closeButton.current : approveButton.current,
     );
     if (result === null) return;
     if (!result.ok) {
@@ -276,15 +305,27 @@ export function RunActionBar({
               재실행
             </Button>
             <Button
+              ref={closeButton}
+              variant="secondary"
+              size="sm"
+              disabled={disabled || !approveEnabled}
+              title={
+                enabled && !approveEnabled ? '승인 대기 상태에서만 승인할 수 있습니다.' : undefined
+              }
+              onClick={() => void onApproveClick('closed')}
+            >
+              승인 · 사이클 종료
+            </Button>
+            <Button
               ref={approveButton}
               size="sm"
               disabled={disabled || !approveEnabled}
               title={
                 enabled && !approveEnabled ? '승인 대기 상태에서만 승인할 수 있습니다.' : undefined
               }
-              onClick={() => void onApproveClick()}
+              onClick={() => void onApproveClick('publishable')}
             >
-              승인
+              승인 · 발행 가능
             </Button>
           </>
         }

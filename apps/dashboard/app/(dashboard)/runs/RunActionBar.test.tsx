@@ -49,6 +49,7 @@ function renderBar(
       failedStep={extra.failedStep}
       steps={STEPS}
       maxLength={2000}
+      approvalNoteMaxLength={500}
       modelOptions={MODELS}
       runModelId={runModelId}
     />,
@@ -96,7 +97,9 @@ describe('RunActionBar', () => {
     expect((screen.getByRole('button', { name: '재실행' }) as HTMLButtonElement).disabled).toBe(
       true,
     );
-    expect((screen.getByRole('button', { name: '승인' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole('button', { name: '승인 · 발행 가능' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
     expect(
       (screen.getByRole('combobox', { name: '시작 단계' }) as HTMLElement).getAttribute(
         'data-disabled',
@@ -188,7 +191,7 @@ describe('RunActionBar', () => {
     expect(screen.getByRole('combobox', { name: '시작 단계' }).textContent).toContain(
       '벨로그 본문',
     );
-    const approve = screen.getByRole('button', { name: '승인' }) as HTMLButtonElement;
+    const approve = screen.getByRole('button', { name: '승인 · 발행 가능' }) as HTMLButtonElement;
     expect(approve.disabled).toBe(true);
     expect(approve.title).toBe('승인 대기 상태에서만 승인할 수 있습니다.');
     expect(isDisabled('재실행')).toBe(false);
@@ -232,6 +235,7 @@ describe('RunActionBar', () => {
       enabled: true,
       steps: STEPS,
       maxLength: 2000,
+      approvalNoteMaxLength: 500,
       modelOptions: MODELS,
       runModelId: 'anthropic:a',
     };
@@ -338,36 +342,105 @@ describe('RunActionBar', () => {
   it('승인: 확인 Dialog를 거쳐야 API를 부르고, 성공이면 화면을 다시 그린다', async () => {
     approveRun.mockResolvedValue({
       ok: true,
-      data: { id: 'r1', postsDir: '/blog/posts/my-post', replaced: [], leftover: [] },
+      data: {
+        id: 'r1',
+        approvalKind: 'publishable',
+        postsDir: '/blog/posts/my-post',
+        replaced: [],
+        leftover: [],
+      },
     });
     renderBar();
 
-    fireEvent.click(screen.getByRole('button', { name: '승인' }));
+    fireEvent.click(screen.getByRole('button', { name: '승인 · 발행 가능' }));
 
-    const dialog = await screen.findByRole('dialog', { name: '승인할까요?' });
+    const dialog = await screen.findByRole('dialog', { name: '발행 가능으로 승인할까요?' });
     expect(dialog.textContent).toContain('posts/<슬러그>/');
     expect(dialog.textContent).toContain('공개 발행은 일어나지 않습니다');
     expect(approveRun).not.toHaveBeenCalled();
 
     await clickDialogButton('승인');
 
-    await waitFor(() => expect(approveRun).toHaveBeenCalledWith('r1'));
+    await waitFor(() => expect(approveRun).toHaveBeenCalledWith('r1', { kind: 'publishable' }));
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByText('승인했습니다. 공개 발행은 일어나지 않았습니다.')).toBeTruthy();
+    expect(
+      screen.getByText('승인했습니다(발행 가능). 공개 발행은 일어나지 않았습니다.'),
+    ).toBeTruthy();
     expect(screen.getByText('산출물을 썼습니다 → /blog/posts/my-post')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('사이클 종료: 판정 메모를 적어야 API를 부르고, 등급 closed와 메모를 보낸다', async () => {
+    approveRun.mockResolvedValue({
+      ok: true,
+      data: { id: 'r1', approvalKind: 'closed', replaced: [], leftover: [] },
+    });
+    renderBar();
+
+    // 메모 없이 확인하면 보내지 않고 안내만.
+    fireEvent.click(screen.getByRole('button', { name: '승인 · 사이클 종료' }));
+    const first = await screen.findByRole('dialog', { name: '발행하지 않고 닫을까요?' });
+    expect(first.textContent).toContain('blog 폴더에는 아무것도 쓰지 않고');
+    await clickDialogButton('사이클 종료');
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe(
+        '발행하지 않고 닫으려면 판정 메모를 입력해 주세요.',
+      ),
+    );
+    expect(approveRun).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '승인 · 사이클 종료' }));
+    await screen.findByRole('dialog', { name: '발행하지 않고 닫을까요?' });
+    fireEvent.change(screen.getByRole('textbox', { name: '판정 메모(필수)' }), {
+      target: { value: ' 문장 결이 달라 발행하지 않음 ' },
+    });
+    await clickDialogButton('사이클 종료');
+
+    await waitFor(() =>
+      expect(approveRun).toHaveBeenCalledWith('r1', {
+        kind: 'closed',
+        note: '문장 결이 달라 발행하지 않음',
+      }),
+    );
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('발행하지 않고 닫았습니다(승인 · 사이클 종료).')).toBeTruthy();
+  });
+
+  it('발행 가능 승인의 메모는 선택 — 적으면 같이 보낸다', async () => {
+    approveRun.mockResolvedValue({
+      ok: true,
+      data: { id: 'r1', approvalKind: 'publishable', postsDir: '/p', replaced: [], leftover: [] },
+    });
+    renderBar();
+
+    fireEvent.click(screen.getByRole('button', { name: '승인 · 발행 가능' }));
+    await screen.findByRole('dialog', { name: '발행 가능으로 승인할까요?' });
+    fireEvent.change(screen.getByRole('textbox', { name: '판정 메모(선택)' }), {
+      target: { value: '그대로 올림' },
+    });
+    await clickDialogButton('승인');
+
+    await waitFor(() =>
+      expect(approveRun).toHaveBeenCalledWith('r1', { kind: 'publishable', note: '그대로 올림' }),
+    );
   });
 
   it('승인 성공에 옮기지 못한 옛 파일이 있으면 경고(alert)로 알린다', async () => {
     approveRun.mockResolvedValue({
       ok: true,
-      data: { id: 'r1', postsDir: '/blog/posts/my-post', replaced: [], leftover: ['old.md'] },
+      data: {
+        id: 'r1',
+        approvalKind: 'publishable',
+        postsDir: '/blog/posts/my-post',
+        replaced: [],
+        leftover: ['old.md'],
+      },
     });
     renderBar();
 
-    fireEvent.click(screen.getByRole('button', { name: '승인' }));
-    await screen.findByRole('dialog', { name: '승인할까요?' });
+    fireEvent.click(screen.getByRole('button', { name: '승인 · 발행 가능' }));
+    await screen.findByRole('dialog', { name: '발행 가능으로 승인할까요?' });
     await clickDialogButton('승인');
 
     const alert = await screen.findByRole('alert');
@@ -377,8 +450,8 @@ describe('RunActionBar', () => {
   it('승인 Dialog에서 취소하면 API를 부르지 않는다', async () => {
     renderBar();
 
-    fireEvent.click(screen.getByRole('button', { name: '승인' }));
-    await screen.findByRole('dialog', { name: '승인할까요?' });
+    fireEvent.click(screen.getByRole('button', { name: '승인 · 발행 가능' }));
+    await screen.findByRole('dialog', { name: '발행 가능으로 승인할까요?' });
     await clickDialogButton('취소');
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -392,14 +465,14 @@ describe('RunActionBar', () => {
     });
     renderBar();
 
-    fireEvent.click(screen.getByRole('button', { name: '승인' }));
-    await screen.findByRole('dialog', { name: '승인할까요?' });
+    fireEvent.click(screen.getByRole('button', { name: '승인 · 발행 가능' }));
+    await screen.findByRole('dialog', { name: '발행 가능으로 승인할까요?' });
     await clickDialogButton('승인');
 
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('승인 대기만'));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(refresh).not.toHaveBeenCalled();
-    expect(isDisabled('승인')).toBe(false);
+    expect(isDisabled('승인 · 발행 가능')).toBe(false);
   });
 
   it('API가 도는 동안 컨트롤이 비활성이고 status에 진행 문구가 뜬다(Dialog는 확인 즉시 닫힘)', async () => {
@@ -407,28 +480,36 @@ describe('RunActionBar', () => {
     approveRun.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     renderBar();
 
-    fireEvent.click(screen.getByRole('button', { name: '승인' }));
-    await screen.findByRole('dialog', { name: '승인할까요?' });
+    fireEvent.click(screen.getByRole('button', { name: '승인 · 발행 가능' }));
+    await screen.findByRole('dialog', { name: '발행 가능으로 승인할까요?' });
     await clickDialogButton('승인');
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('요청하는 중'));
-    expect((screen.getByRole('button', { name: '승인' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole('button', { name: '승인 · 발행 가능' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
     expect((screen.getByRole('button', { name: '재실행' }) as HTMLButtonElement).disabled).toBe(
       true,
     );
 
     finish({
       ok: true,
-      data: { id: 'r1', postsDir: '/blog/posts/my-post', replaced: [], leftover: [] },
+      data: {
+        id: 'r1',
+        approvalKind: 'publishable',
+        postsDir: '/blog/posts/my-post',
+        replaced: [],
+        leftover: [],
+      },
     });
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
     // 성공 안내 상자도 role=status라 바 안의 진행 문구 영역만 본다.
     const bar = screen.getByRole('group', { name: '수정 지시' });
     expect(within(bar).getByRole('status').textContent).toBe('');
-    expect((screen.getByRole('button', { name: '승인' }) as HTMLButtonElement).disabled).toBe(
-      false,
-    );
+    expect(
+      (screen.getByRole('button', { name: '승인 · 발행 가능' }) as HTMLButtonElement).disabled,
+    ).toBe(false);
   });
 
   // happy-dom은 disabled 버튼에도 focus()가 먹어 "Dialog 복귀가 disabled에 막혀 body로 떨어지는" 회귀 자체는
@@ -440,10 +521,10 @@ describe('RunActionBar', () => {
     });
     renderBar();
 
-    const approve = screen.getByRole('button', { name: '승인' });
+    const approve = screen.getByRole('button', { name: '승인 · 발행 가능' });
     approve.focus();
     fireEvent.click(approve);
-    await screen.findByRole('dialog', { name: '승인할까요?' });
+    await screen.findByRole('dialog', { name: '발행 가능으로 승인할까요?' });
     await clickDialogButton('승인');
 
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe('승인 대기만'));
@@ -480,7 +561,7 @@ describe('RunActionBar', () => {
       expect(screen.getByRole('status').textContent).toContain('계획을 확인하는 중'),
     );
     expect(isDisabled('재실행')).toBe(true);
-    expect(isDisabled('승인')).toBe(true);
+    expect(isDisabled('승인 · 발행 가능')).toBe(true);
 
     finishPlan({ ok: true, data: PLAN });
     await screen.findByRole('dialog', { name: '다시 실행할까요?' });

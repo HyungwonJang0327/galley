@@ -4,7 +4,12 @@ import { parseRunView, runsHref } from '../../../lib/run-view';
 import { getRunList } from '../../../lib/run-list';
 import { evidenceFlagText, runListRowView } from '../../../lib/run-list-row';
 import { pickActiveId, resolveRunPane } from '../../../lib/run-page';
-import { INSTRUCTION_MAX_LENGTH, RUN_STATUS, firstUnfinishedStep } from '@galley/pipeline';
+import {
+  APPROVAL_NOTE_MAX_CHARS,
+  INSTRUCTION_MAX_LENGTH,
+  RUN_STATUS,
+  firstUnfinishedStep,
+} from '@galley/pipeline';
 import {
   Badge,
   Card,
@@ -169,6 +174,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
               }
               steps={STEP_OPTIONS}
               maxLength={INSTRUCTION_MAX_LENGTH}
+              approvalNoteMaxLength={APPROVAL_NOTE_MAX_CHARS}
               modelOptions={modelChoices.options}
               runModelId={selected?.modelId}
             />

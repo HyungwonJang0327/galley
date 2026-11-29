@@ -16,6 +16,7 @@ import {
   prisma,
   reviseRun,
   type AnswerRunFailure,
+  type ApprovalInput,
   type ApprovePublishFailure,
   type PreviewRerunFailure,
   type RerunPreview,
@@ -69,9 +70,10 @@ const reason = (error: unknown) => (error instanceof Error ? error.message : Str
 export type RunApproveErrorCode =
   ApprovePublishFailure | 'BLOG_DIR_MISSING' | 'DATA_DIR_MISSING' | 'RUN_APPROVE_FAILED';
 
-/** 승인 결과 — 실행 + 산출물이 놓인 posts 폴더(절대경로, 화면이 안내에 쓴다). */
+/** 승인 결과 — 실행 + 등급 + 산출물이 놓인 posts 폴더(절대경로, 화면이 안내에 쓴다). 닫은 승인(closed)은 posts에 쓰지 않아 폴더가 없다. */
 export interface ApprovedRun extends RunRecord {
-  postsDir: string;
+  approvalKind: ApprovalInput['kind'];
+  postsDir?: string;
   /** 재승인에서 글 제목이 바뀌어 DATA_DIR로 옮긴 직전 승인 파일 이름(없으면 빈 배열)과 옮긴 폴더. */
   replaced: string[];
   replacedDir?: string;
@@ -84,6 +86,8 @@ export type RunApproveResult = { ok: true; data: ApprovedRun } | Failure<RunAppr
 const APPROVE_MESSAGE: Record<ApprovePublishFailure, (detail?: string) => string> = {
   RUN_NOT_FOUND: () => '실행을 찾을 수 없습니다.',
   NOT_PENDING_APPROVAL: () => '승인 대기 상태의 실행만 승인할 수 있습니다.',
+  APPROVAL_NOTE_REQUIRED: () => '발행하지 않고 닫을 때는 판정 메모가 필요합니다.',
+  APPROVAL_NOTE_TOO_LONG: () => '판정 메모가 너무 깁니다.',
   ARTIFACT_MISSING: (detail) =>
     `산출물(${detail ?? '?'})이 DATA_DIR에 없어 승인할 수 없습니다. 수정 지시로 다시 실행하세요.`,
   PUBLISH_TITLE_MISSING: () =>
@@ -99,7 +103,11 @@ const APPROVE_MESSAGE: Record<ApprovePublishFailure, (detail?: string) => string
   POSTS_WRITE_FAILED: (detail) => `posts 폴더에 쓰지 못했습니다: ${detail ?? ''}`,
 };
 
-export async function approveRunById(runId: string): Promise<RunApproveResult> {
+/** 등급은 필수다 — 기본값을 두지 않는다(decisions/approval-kinds.md). closed는 posts·큐를 건드리지 않고 Run만 닫는다. */
+export async function approveRunById(
+  runId: string,
+  approval: ApprovalInput,
+): Promise<RunApproveResult> {
   const blogDir = process.env.BLOG_DIR;
   if (!blogDir) {
     return {
@@ -121,6 +129,7 @@ export async function approveRunById(runId: string): Promise<RunApproveResult> {
         storage: new LocalFsStorage(blogDir),
       },
       runId,
+      approval,
     );
     if (!result.ok) {
       return {
@@ -132,7 +141,8 @@ export async function approveRunById(runId: string): Promise<RunApproveResult> {
       ok: true,
       data: {
         ...toRecord(result.run),
-        postsDir: result.postsDir,
+        approvalKind: approval.kind,
+        ...(result.postsDir === undefined ? {} : { postsDir: result.postsDir }),
         replaced: result.replaced,
         ...(result.replacedDir === undefined ? {} : { replacedDir: result.replacedDir }),
         leftover: result.leftover,

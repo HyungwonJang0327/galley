@@ -29,15 +29,15 @@ describe('run-api-client', () => {
     expect(result).toEqual({ ok: true, data: { id: 'r9' } });
   });
 
-  it('approve는 본문 없이 POST하고 봉투를 그대로 돌려준다', async () => {
+  it('approve는 등급(과 메모)을 본문으로 POST하고 봉투를 그대로 돌려준다', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ ok: true, data: { id: 'r1' } }));
 
-    const result = await approveRun('r1');
+    const result = await approveRun('r1', { kind: 'closed', note: '발행하지 않음' });
 
     expect(fetchMock).toHaveBeenCalledWith('/api/runs/r1/approve', {
       method: 'POST',
-      headers: undefined,
-      body: undefined,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ kind: 'closed', note: '발행하지 않음' }),
     });
     expect(result).toEqual({ ok: true, data: { id: 'r1' } });
   });
@@ -65,7 +65,7 @@ describe('run-api-client', () => {
       ),
     );
 
-    expect(await approveRun('r1')).toEqual({
+    expect(await approveRun('r1', { kind: 'publishable' })).toEqual({
       ok: false,
       error: { code: 'NOT_PENDING_APPROVAL', message: '승인 대기만' },
     });
@@ -73,7 +73,7 @@ describe('run-api-client', () => {
 
   it('봉투가 아닌 응답·네트워크 실패는 REQUEST_FAILED로 감싼다', async () => {
     fetchMock.mockResolvedValueOnce(new Response('<html>', { status: 500 }));
-    const notJson = await approveRun('r1');
+    const notJson = await approveRun('r1', { kind: 'publishable' });
     expect(notJson.ok).toBe(false);
     if (!notJson.ok) expect(notJson.error.code).toBe('REQUEST_FAILED');
 
@@ -98,7 +98,7 @@ describe('run-api-client', () => {
 
   it('id는 URL 인코딩한다', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ ok: true, data: {} }));
-    await approveRun('a/b');
+    await approveRun('a/b', { kind: 'publishable' });
     expect(fetchMock.mock.calls[0]![0]).toBe('/api/runs/a%2Fb/approve');
   });
 });

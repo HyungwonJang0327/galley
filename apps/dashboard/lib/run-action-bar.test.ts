@@ -58,13 +58,26 @@ describe('describeRerunPlan', () => {
 });
 
 describe('describeApproval', () => {
-  const base = { postsDir: '/blog/posts/my-post', replaced: [], leftover: [] };
+  const base = {
+    approvalKind: 'publishable' as const,
+    postsDir: '/blog/posts/my-post',
+    replaced: [],
+    leftover: [],
+  };
 
   it('첫 승인은 success — posts 폴더만 안내하고 공개 발행이 없음을 밝힌다', () => {
     expect(describeApproval(base)).toEqual({
       tone: 'success',
-      title: '승인했습니다. 공개 발행은 일어나지 않았습니다.',
+      title: '승인했습니다(발행 가능). 공개 발행은 일어나지 않았습니다.',
       lines: ['산출물을 썼습니다 → /blog/posts/my-post'],
+    });
+  });
+
+  it('닫은 승인(closed)은 posts에 쓰지 않았고 주제가 큐에 남았음을 알린다', () => {
+    expect(describeApproval({ approvalKind: 'closed', replaced: [], leftover: [] })).toEqual({
+      tone: 'success',
+      title: '발행하지 않고 닫았습니다(승인 · 사이클 종료).',
+      lines: ['blog 폴더에는 아무것도 쓰지 않았고, 주제는 큐에 그대로 있습니다.'],
     });
   });
 

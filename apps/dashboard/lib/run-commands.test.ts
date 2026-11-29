@@ -98,7 +98,7 @@ describe('approveRunById', () => {
       leftover: ['옛_제목_zenn.md'],
     });
 
-    const result = await approveRunById('run_1');
+    const result = await approveRunById('run_1', { kind: 'publishable' });
 
     expect(result).toEqual({
       ok: true,
@@ -107,6 +107,7 @@ describe('approveRunById', () => {
         status: 'done',
         startedAt: '2026-09-13T03:00:00.000Z',
         finishedAt: '2026-09-13T03:00:00.000Z',
+        approvalKind: 'publishable',
         postsDir: '/blog/posts/무한-스크롤',
         // 옮긴 것·못 옮긴 것을 그대로 전한다 — 화면이 "폴더에 옛 파일이 남았다"를 안내할 근거.
         replaced: ['옛_제목.md'],
@@ -124,18 +125,50 @@ describe('approveRunById', () => {
         storage: expect.objectContaining({ dir: '/blog' }),
       }),
       'run_1',
+      { kind: 'publishable' },
     );
+  });
+
+  it('닫는 승인(closed)은 등급·메모를 그대로 넘기고, 결과에 posts 폴더가 없다', async () => {
+    approveAndPublishRun.mockResolvedValue({
+      ok: true,
+      run: { ...PREVIOUS, status: 'done' },
+      files: [],
+      replaced: [],
+      leftover: [],
+    });
+
+    const result = await approveRunById('run_1', { kind: 'closed', note: '발행하지 않음' });
+
+    expect(result).toMatchObject({ ok: true, data: { approvalKind: 'closed', replaced: [] } });
+    expect(result.ok && 'postsDir' in result.data).toBe(false);
+    expect(approveAndPublishRun).toHaveBeenCalledWith(expect.anything(), 'run_1', {
+      kind: 'closed',
+      note: '발행하지 않음',
+    });
+  });
+
+  it('닫는 승인에 메모가 없으면 APPROVAL_NOTE_REQUIRED와 한국어 문구', async () => {
+    approveAndPublishRun.mockResolvedValue({ ok: false, code: 'APPROVAL_NOTE_REQUIRED' });
+
+    expect(await approveRunById('run_1', { kind: 'closed' })).toEqual({
+      ok: false,
+      error: {
+        code: 'APPROVAL_NOTE_REQUIRED',
+        message: '발행하지 않고 닫을 때는 판정 메모가 필요합니다.',
+      },
+    });
   });
 
   it('BLOG_DIR이 없으면 부르지 않고 BLOG_DIR_MISSING, DATA_DIR이 규칙에 어긋나면 DATA_DIR_MISSING', async () => {
     vi.stubEnv('BLOG_DIR', '');
-    expect(await approveRunById('run_1')).toMatchObject({
+    expect(await approveRunById('run_1', { kind: 'publishable' })).toMatchObject({
       ok: false,
       error: { code: 'BLOG_DIR_MISSING' },
     });
     vi.stubEnv('BLOG_DIR', '/blog');
     vi.stubEnv('DATA_DIR', '');
-    expect(await approveRunById('run_1')).toMatchObject({
+    expect(await approveRunById('run_1', { kind: 'publishable' })).toMatchObject({
       ok: false,
       error: { code: 'DATA_DIR_MISSING', message: expect.stringContaining('DATA_DIR_MISSING') },
     });
@@ -145,7 +178,7 @@ describe('approveRunById', () => {
   it('승인 대기가 아니면 한국어 문구를 붙인다', async () => {
     approveAndPublishRun.mockResolvedValue({ ok: false, code: 'NOT_PENDING_APPROVAL' });
 
-    expect(await approveRunById('run_1')).toEqual({
+    expect(await approveRunById('run_1', { kind: 'publishable' })).toEqual({
       ok: false,
       error: { code: 'NOT_PENDING_APPROVAL', message: expect.stringContaining('승인 대기') },
     });
@@ -157,7 +190,7 @@ describe('approveRunById', () => {
       code: 'ARTIFACT_MISSING',
       detail: 'zenn.md',
     });
-    expect(await approveRunById('run_1')).toEqual({
+    expect(await approveRunById('run_1', { kind: 'publishable' })).toEqual({
       ok: false,
       error: { code: 'ARTIFACT_MISSING', message: expect.stringContaining('zenn.md') },
     });
@@ -167,7 +200,7 @@ describe('approveRunById', () => {
       code: 'POSTS_DIR_EXISTS',
       detail: '/blog/posts/x',
     });
-    expect(await approveRunById('run_1')).toMatchObject({
+    expect(await approveRunById('run_1', { kind: 'publishable' })).toMatchObject({
       error: { code: 'POSTS_DIR_EXISTS', message: expect.stringContaining('/blog/posts/x') },
     });
 
@@ -176,7 +209,7 @@ describe('approveRunById', () => {
       code: 'TOPIC_NOT_IN_QUEUE',
       detail: 'done',
     });
-    expect(await approveRunById('run_1')).toMatchObject({
+    expect(await approveRunById('run_1', { kind: 'publishable' })).toMatchObject({
       error: { message: expect.stringContaining('이미 완료') },
     });
   });
@@ -184,7 +217,7 @@ describe('approveRunById', () => {
   it('던져지면 RUN_APPROVE_FAILED로 감싼다', async () => {
     approveAndPublishRun.mockRejectedValue(new Error('SQLITE_BUSY'));
 
-    expect(await approveRunById('run_1')).toEqual({
+    expect(await approveRunById('run_1', { kind: 'publishable' })).toEqual({
       ok: false,
       error: { code: 'RUN_APPROVE_FAILED', message: expect.stringContaining('SQLITE_BUSY') },
     });
