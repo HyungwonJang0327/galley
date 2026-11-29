@@ -59,3 +59,19 @@
   color: var(--ui-color-warning-fg);
   white-space: nowrap;
 }
+
+.approvalNote {
+  display: flex;
+  gap: var(--ui-space-3);
+  margin: 0;
+  padding-bottom: var(--ui-space-3);
+  color: var(--ui-color-text);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-leading-normal);
+  white-space: pre-wrap;
+}
+
+.approvalNoteLabel {
+  flex-shrink: 0;
+  color: var(--ui-color-text-muted);
+}

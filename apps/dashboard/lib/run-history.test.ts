@@ -26,6 +26,8 @@ function item(overrides: Partial<RunHistoryItem> = {}): RunHistoryItem {
     modelId: 'anthropic:x',
     startedAt: new Date('2026-11-15T03:04:00.000Z'),
     finishedAt: null,
+    approvalKind: null,
+    approvalNote: null,
     steps: [],
     ...overrides,
   };

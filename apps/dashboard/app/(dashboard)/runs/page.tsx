@@ -67,7 +67,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
   ]);
   const pane = resolveRunPane(detail);
   const selected = pane.kind === 'selected' ? pane.run : undefined;
-  const headerBadge = selected ? runStatusBadge(selected.status) : undefined;
+  const headerBadge = selected ? runStatusBadge(selected.status, selected.approvalKind) : undefined;
   // 시리즈 편이면 헤더 아래 한 줄(○○ 시리즈 N/M편 · 이전·다음 편). 못 읽으면 줄만 빠진다.
   // 산출물 미리보기는 성공한 단계의 DATA_DIR 파일 — 폴링(2s)마다 다시 읽지만 로컬 파일 몇 개라 가볍다.
   // 확인 질문(승인 대기)·답 반영 결과(미반영 안내)는 DATA_DIR 파일에서 — 보일 것이 없으면 패널이 빠진다.
@@ -88,7 +88,7 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
           list={
             <ListRows>
               {lists.map((list) => {
-                const badge = runStatusBadge(list.status);
+                const badge = runStatusBadge(list.status, list.approvalKind);
                 const view = runListRowView(list);
                 const doneCount = view.dots.filter((d) => d.status === 'done').length;
                 const flag = evidenceFlagText(flags[list.id]);
@@ -134,6 +134,13 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
                   {/* 이 Run의 모델(decisions/model-selection.md "실행 상세"). 단계가 다른 모델이면 타임라인 줄에 따로 붙는다. */}
                   <span className={styles.model}>{selected.modelLabel}</span>
                 </div>
+                {/* 승인 판정 메모(decisions/approval-kinds.md) — 사람이 쓴 글 그대로. 닫은 실행은 항상 있다. */}
+                {selected.approvalNote === null ? null : (
+                  <p className={styles.approvalNote}>
+                    <span className={styles.approvalNoteLabel}>판정 메모</span>
+                    {selected.approvalNote}
+                  </p>
+                )}
                 {series ? (
                   <p className={styles.series}>
                     <span className={styles.seriesSummary}>{series.summary}</span>

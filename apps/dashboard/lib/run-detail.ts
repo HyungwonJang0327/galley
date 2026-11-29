@@ -34,6 +34,9 @@ export interface RunDetailView extends RunRecord {
   heartbeat: string | null;
   instruction: string | null;
   startStep: string | null;
+  /** 승인 등급(DB 값)과 판정 메모 — 승인된 실행만. 등급 도입 전 승인은 둘 다 null. */
+  approvalKind: string | null;
+  approvalNote: string | null;
   steps: RunStepView[];
 }
 
@@ -70,6 +73,8 @@ function toView(run: RunDetail, label: (id: string) => string): RunDetailView {
     heartbeat: iso(run.heartbeat),
     instruction: run.instruction,
     startStep: run.startStep,
+    approvalKind: run.approvalKind,
+    approvalNote: run.approvalNote,
     steps: run.steps.map((step) => toStepView(step, label)),
   };
 }

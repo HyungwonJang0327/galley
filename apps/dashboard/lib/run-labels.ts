@@ -4,12 +4,14 @@
 import 'server-only';
 import type { BadgeTone, TimelineStatus } from 'galley-ui';
 import {
+  isApprovalKind,
   isRunStatus,
   isStepName,
   isStepStatus,
   RUN_STATUS,
   STEP_ORDER,
   STEP_ORIGIN,
+  type ApprovalKind,
   type RunStatus,
   type StepName,
   type StepStatus,
@@ -36,6 +38,17 @@ const RUN_STATUS_TONE: Record<RunStatus, BadgeTone> = {
   revised: 'neutral',
 };
 
+// 승인 등급(decisions/approval-kinds.md) — 승인(done)의 배지는 등급을 같이 말한다. 닫은 실행은 발행물이 아니라 회색.
+const APPROVAL_KIND_LABEL: Record<ApprovalKind, string> = {
+  publishable: '승인 · 발행 가능',
+  closed: '승인 · 사이클 종료',
+};
+
+const APPROVAL_KIND_TONE: Record<ApprovalKind, BadgeTone> = {
+  publishable: 'success',
+  closed: 'neutral',
+};
+
 export interface RunStatusBadge {
   label: string;
   tone: BadgeTone;
@@ -44,8 +57,15 @@ export interface RunStatusBadge {
 }
 
 /** 모르는 값(스키마엔 enum이 없다)은 값 그대로 회색으로 — 화면이 죽지 않는다. */
-export function runStatusBadge(status: string): RunStatusBadge {
+export function runStatusBadge(status: string, approvalKind?: string | null): RunStatusBadge {
   if (!isRunStatus(status)) return { label: status, tone: 'neutral', pulse: false };
+  // 등급은 done일 때만 뜻이 있다. 등급 도입 전의 승인(null)·모르는 값은 "완료" 그대로.
+  if (status === RUN_STATUS.done && isApprovalKind(approvalKind))
+    return {
+      label: APPROVAL_KIND_LABEL[approvalKind],
+      tone: APPROVAL_KIND_TONE[approvalKind],
+      pulse: false,
+    };
   return {
     label: RUN_STATUS_LABEL[status],
     tone: RUN_STATUS_TONE[status],

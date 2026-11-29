@@ -21,6 +21,23 @@ describe('runStatusBadge', () => {
     expect(runStatusBadge(status)).toEqual({ label, tone, pulse });
   });
 
+  it('승인(done)의 배지는 등급을 말한다 — 닫은 실행은 회색, 등급 도입 전 승인(null)은 "완료" 그대로', () => {
+    expect(runStatusBadge('done', 'publishable')).toEqual({
+      label: '승인 · 발행 가능',
+      tone: 'success',
+      pulse: false,
+    });
+    expect(runStatusBadge('done', 'closed')).toEqual({
+      label: '승인 · 사이클 종료',
+      tone: 'neutral',
+      pulse: false,
+    });
+    expect(runStatusBadge('done', null).label).toBe('완료');
+    expect(runStatusBadge('done', 'weird').label).toBe('완료');
+    // 등급은 done일 때만 뜻이 있다.
+    expect(runStatusBadge('pendingApproval', 'closed').label).toBe('승인 대기');
+  });
+
   it('모르는 값은 그대로 회색으로(화면이 죽지 않는다)', () => {
     expect(runStatusBadge('weird')).toEqual({ label: 'weird', tone: 'neutral', pulse: false });
   });

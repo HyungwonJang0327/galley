@@ -96,7 +96,7 @@ export function runHistoryRow(
     href: runsHref({ tab: item.finishedAt === null ? 'active' : 'done', selectedId: item.id }),
     title: item.topicTitle,
     attempt: item.attempt,
-    badge: runStatusBadge(item.status),
+    badge: runStatusBadge(item.status, item.approvalKind),
     lastStep: touched.length === 0 ? '대기' : touched[touched.length - 1]!.label,
     doneCount: lines.filter((l) => l.status === 'done').length,
     stepCount: lines.length,
