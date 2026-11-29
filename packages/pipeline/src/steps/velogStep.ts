@@ -21,7 +21,12 @@ import {
 } from './writing.ts';
 import { REVIEW_RESULT_ARTIFACT } from '../review/answerResult.ts';
 import { runVelogPatch } from './velogPatch.ts';
-import { applyVelogSeries, renderSeriesSystemLine, type SeriesStepInfo } from './series.ts';
+import {
+  applyVelogSeries,
+  renderSeriesScopeLine,
+  renderSeriesSystemLine,
+  type SeriesStepInfo,
+} from './series.ts';
 
 export interface VelogStepDeps {
   store: EvidenceStore;
@@ -55,11 +60,15 @@ const SYSTEM_PREFIX = `당신은 아래 "어투" 규칙대로 기술 블로그 �
 - 코드·식별자·경로는 어투 규칙대로 일반 이름으로 바꿔 클린룸으로 다시 씁니다. 바꾸는 것은 이름뿐이고 새 사실을 만들지 않습니다.
 - 근거 조각에 든 대괄호 치환 표기(예: [COMPANY], [EMAIL], [INTERNAL_URL] 같은 대문자 토큰)는 풀어 쓰지 말고 그대로 둡니다.
 - 출력은 마크다운 본문 하나이며, 전체를 코드 펜스로 감싸거나 앞뒤에 설명을 붙이지 않습니다.
+- 분량은 본문 2,000~3,000자(코드 제외), 코드 블록 2~4개입니다. 넘치면 주제에서 먼 절부터 줄입니다.
+- 번호 절은 주제(이 글의 제목)에 직접 닿는 결정만 둡니다. 보통 3개, 많아도 4개입니다. 주제 밖의 결정은 절을 만들지 않고 한 문장으로만 언급하거나 뺍니다.
+- 삽질 기록은 이 글의 주제 안에서 일어난 것만 씁니다.
+- 같은 문두를 반복하지 않습니다. "핵심은 …"처럼 코드 블록 뒤에 붙는 정형 문장을 쓰지 않고, 코드 뒤 설명은 그 코드에서 새로 드러나는 점 한두 문장으로 씁니다.
 
 `;
 
 /** 배경 메모가 있을 때만 SYSTEM 머리에 붙는 줄 — 메모가 없는 실행의 프롬프트는 그대로다. */
-const BACKGROUND_SYSTEM_LINE = `- 사용자 메시지의 "배경 메모"는 작성자가 직접 적은 사실이며 근거 묶음의 일부입니다. 서론의 시점·조건(언제, 어떤 상황, 기간·규모 같은 숫자)은 배경 메모를 우선 씁니다. 메모에 없는 조건을 보태지 않습니다.
+const BACKGROUND_SYSTEM_LINE = `- 사용자 메시지의 "배경 메모"는 작성자가 직접 적은 사실이며 근거 묶음의 일부입니다. 서론의 시점·조건(언제, 어떤 상황, 기간·규모 같은 숫자)과 작성자의 조건(혼자 만들었는지, 기간, 사용자가 있는지)은 배경 메모를 우선 씁니다. 메모에 없는 조건을 보태지 않습니다.
 
 `;
 
@@ -104,7 +113,9 @@ export function buildVelogPrompt(
   lines.push(...renderEvidenceBundle(bundle, limits));
   lines.push('# 요청', '위 어투 규칙과 근거로 벨로그 본문 초안을 마크다운으로 작성하세요.');
   const seriesLine =
-    input.series === undefined ? '' : `${renderSeriesSystemLine(input.series)}\n\n`;
+    input.series === undefined
+      ? ''
+      : `${renderSeriesSystemLine(input.series)}\n${renderSeriesScopeLine(input.series)}\n\n`;
   const hasBackground = bundle.background !== undefined && bundle.background.text.trim() !== '';
   const storyLines = hasStoryLayers(bundle) ? STORY_SYSTEM_LINES : '';
   const backgroundLine = hasBackground ? BACKGROUND_SYSTEM_LINE : '';

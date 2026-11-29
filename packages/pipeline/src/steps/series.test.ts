@@ -4,6 +4,7 @@ import {
   applyZennSeries,
   renderSeriesHeader,
   renderSeriesPublishSection,
+  renderSeriesScopeLine,
   renderSeriesSystemLine,
   seriesZennTitle,
   stripSeriesLines,
@@ -111,6 +112,15 @@ test('renderSeriesSystemLine은 편 번호·이전 편 제목을 알리고 안�
   expect(line).toContain('"앱 만들기" 시리즈 2편');
   expect(line).toContain('(이전 편: 첫 편)');
   expect(line).toContain('시스템이 붙이므로 쓰지 않습니다');
+});
+
+test('renderSeriesScopeLine은 이 편만으로 읽히게 하고 다음 편 제목의 내용을 넣지 말라고 한다 — 마지막 편은 앞 문장만', () => {
+  expect(renderSeriesScopeLine(info('t1'))).toBe(
+    '- 시리즈 글은 이 편만으로 읽히게 씁니다. 다음 편("둘째 편")에서 다룰 내용은 본문에도 삽질 기록에도 넣지 않습니다.',
+  );
+  const { next: _next, ...last } = info('t1');
+  void _next;
+  expect(renderSeriesScopeLine(last)).toBe('- 시리즈 글은 이 편만으로 읽히게 씁니다.');
 });
 
 const VELOG = `# 인증 붙이기
