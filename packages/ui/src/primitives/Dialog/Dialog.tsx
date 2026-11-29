@@ -30,7 +30,11 @@ export interface DialogProps {
   className?: string;
 }
 
-/** 모달 Dialog(Base UI). 포커스 트랩·Esc·바깥 클릭 닫기는 Base UI 기본값. */
+/**
+ * 모달 Dialog(Base UI). 포커스 트랩·Esc·바깥 클릭 닫기는 Base UI 기본값.
+ * 안에 Popover 같은 팝업을 열어도 된다: Esc 한 번과 Dialog 안쪽 클릭은 안쪽 팝업만 닫고,
+ * Dialog 밖(배경) 클릭은 안쪽 팝업과 Dialog를 같이 닫는다.
+ */
 export function Dialog({
   open,
   onOpenChange,
