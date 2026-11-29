@@ -45,6 +45,7 @@ function row(overrides: Partial<RunListRow> = {}): RunListRow {
     modelId: 'anthropic:x',
     startedAt: STARTED,
     finishedAt: null,
+    approvalKind: null,
     steps: [],
     ...overrides,
   };
