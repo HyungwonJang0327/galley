@@ -451,7 +451,7 @@ describe('승인 게이트 → 워커', () => {
     expect(next).toMatchObject({ status: RUN_STATUS.pendingApproval, attempt: 2 });
 
     // 승인하면 워커는 더 할 일이 없다.
-    expect(await approveRun(prisma, next.id)).toMatchObject({ ok: true });
+    expect(await approveRun(prisma, next.id, { kind: 'publishable' })).toMatchObject({ ok: true });
     expect((await runOnce(deps)).outcome).toBe('idle');
   });
 });

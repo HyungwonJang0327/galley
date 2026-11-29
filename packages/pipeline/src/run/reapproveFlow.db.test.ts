@@ -18,8 +18,11 @@ import { importQueueFromFile } from '../queue/importQueue.ts';
 import { createMockStepRunner } from '../steps/MockStepRunner.ts';
 import { LocalFsStorage } from '../storage/LocalFsStorage.ts';
 import { approveAndPublishRun, localDate, type ApprovePublishDeps } from './approvePublish.ts';
+import type { ApprovalInput } from './approvalKind.ts';
 import { RUN_STATUS, STEP_ORDER, STEP_STATUS } from './stateMachine.ts';
 import { startRun } from './startRun.ts';
+
+const PUBLISHABLE: ApprovalInput = { kind: 'publishable' };
 
 const packageRoot = fileURLToPath(new URL('../../', import.meta.url));
 const NOW = new Date('2026-09-27T05:00:00Z');
@@ -147,7 +150,7 @@ describe('되돌리기 → 재승인 흐름', () => {
     if (!first.ok) throw new Error(first.code);
     expect(first.run.topicSlug).toBe(SLUG);
     await runToPendingApproval(first.run.id);
-    expect(await approveAndPublishRun(deps, first.run.id)).toMatchObject({ ok: true });
+    expect(await approveAndPublishRun(deps, first.run.id, PUBLISHABLE)).toMatchObject({ ok: true });
     const completedLine = `- ${TODAY} 무한 스크롤 (posts/${SLUG})`;
     expect(await readFile(queuePath, 'utf8')).toContain(completedLine);
 
@@ -173,7 +176,7 @@ describe('되돌리기 → 재승인 흐름', () => {
     await runToPendingApproval(second.run.id, '도입부를 짧게');
 
     // 5) 재승인 → 같은 폴더를 덮어쓴다(새 폴더가 생기지 않는다).
-    expect(await approveAndPublishRun(deps, second.run.id)).toMatchObject({
+    expect(await approveAndPublishRun(deps, second.run.id, PUBLISHABLE)).toMatchObject({
       ok: true,
       postsDir: join(blogDir, 'posts', SLUG),
     });
@@ -204,7 +207,7 @@ describe('되돌리기 → 재승인 흐름', () => {
     if (!first.ok) throw new Error(first.code);
     expect(first.run.topicSlug).toBe('데이터-모델');
     await runToPendingApproval(first.run.id);
-    expect((await approveAndPublishRun(deps, first.run.id)).ok).toBe(true);
+    expect((await approveAndPublishRun(deps, first.run.id, PUBLISHABLE)).ok).toBe(true);
     expect(await readFile(queuePath, 'utf8')).toContain(
       `- ${TODAY} [A-1] 데이터 모델 (posts/데이터-모델)\n`,
     );
@@ -226,7 +229,7 @@ describe('되돌리기 → 재승인 흐름', () => {
     if (!second.ok) throw new Error(second.code);
     expect(second.run).toMatchObject({ attempt: 2, topicSlug: '데이터-모델' });
     await runToPendingApproval(second.run.id);
-    expect((await approveAndPublishRun(deps, second.run.id)).ok).toBe(true);
+    expect((await approveAndPublishRun(deps, second.run.id, PUBLISHABLE)).ok).toBe(true);
 
     expect(await readFile(queuePath, 'utf8')).toContain(
       `- ${TODAY} [A-1] 데이터 모델 (posts/데이터-모델) ${url}\n`,
@@ -241,7 +244,7 @@ describe('되돌리기 → 재승인 흐름', () => {
     const first = await startRun({ prisma, registry }, { topicId: topic.id });
     if (!first.ok) throw new Error(first.code);
     await runToPendingApproval(first.run.id);
-    expect((await approveAndPublishRun(deps, first.run.id)).ok).toBe(true);
+    expect((await approveAndPublishRun(deps, first.run.id, PUBLISHABLE)).ok).toBe(true);
 
     await writeFile(queuePath, queue(`- ${TODAY} 무한 스크롤 (posts/${SLUG})\n`, ''), 'utf8');
     await importQueueFromFile({ storage, prisma });
@@ -264,7 +267,7 @@ describe('되돌리기 → 재승인 흐름', () => {
     const first = await startRun({ prisma, registry }, { topicId: topic.id });
     if (!first.ok) throw new Error(first.code);
     await runToPendingApproval(first.run.id);
-    expect((await approveAndPublishRun(deps, first.run.id)).ok).toBe(true);
+    expect((await approveAndPublishRun(deps, first.run.id, PUBLISHABLE)).ok).toBe(true);
 
     // 제목 본문을 고쳐 되돌림 — 줄 텍스트 매칭이 끊긴다. 옛 행은 완료로 남는다(승인된 Run이 있어서).
     await writeFile(queuePath, queue(`- 무한 스크롤 다시 (posts/${SLUG})\n`, ''), 'utf8');

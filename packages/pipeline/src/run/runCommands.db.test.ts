@@ -121,7 +121,7 @@ describe('approveRun', () => {
   test('승인 대기 Run을 done으로 끝낸다', async () => {
     const run = await finishedRun();
 
-    const result = await approveRun(prisma, run.id, NOW);
+    const result = await approveRun(prisma, run.id, { kind: 'publishable' }, NOW);
 
     expect(result).toMatchObject({ ok: true, run: { id: run.id, status: RUN_STATUS.done } });
     const after = await prisma.run.findUniqueOrThrow({ where: { id: run.id } });
@@ -133,7 +133,7 @@ describe('approveRun', () => {
     async (status) => {
       const run = await finishedRun(status);
 
-      expect(await approveRun(prisma, run.id)).toEqual({
+      expect(await approveRun(prisma, run.id, { kind: 'publishable' })).toEqual({
         ok: false,
         code: 'NOT_PENDING_APPROVAL',
       });
@@ -142,14 +142,42 @@ describe('approveRun', () => {
   );
 
   test('없는 Run이면 RUN_NOT_FOUND', async () => {
-    expect(await approveRun(prisma, 'no-such-run')).toEqual({ ok: false, code: 'RUN_NOT_FOUND' });
+    expect(await approveRun(prisma, 'no-such-run', { kind: 'publishable' })).toEqual({
+      ok: false,
+      code: 'RUN_NOT_FOUND',
+    });
+  });
+
+  test('등급과 메모를 Run에 적는다 — closed는 메모가 없으면 거절하고 Run을 바꾸지 않는다', async () => {
+    const run = await finishedRun();
+
+    expect(await approveRun(prisma, run.id, { kind: 'closed' })).toEqual({
+      ok: false,
+      code: 'APPROVAL_NOTE_REQUIRED',
+    });
+    expect(await prisma.run.findUniqueOrThrow({ where: { id: run.id } })).toMatchObject({
+      status: RUN_STATUS.pendingApproval,
+      approvalKind: null,
+    });
+
+    expect(
+      await approveRun(prisma, run.id, { kind: 'closed', note: '발행하지 않음' }, NOW),
+    ).toMatchObject({ ok: true });
+    expect(await prisma.run.findUniqueOrThrow({ where: { id: run.id } })).toMatchObject({
+      status: RUN_STATUS.done,
+      approvalKind: 'closed',
+      approvalNote: '발행하지 않음',
+    });
   });
 
   test('두 번 승인하면 두 번째는 거절된다', async () => {
     const run = await finishedRun();
-    await approveRun(prisma, run.id);
+    await approveRun(prisma, run.id, { kind: 'publishable' });
 
-    expect(await approveRun(prisma, run.id)).toEqual({ ok: false, code: 'NOT_PENDING_APPROVAL' });
+    expect(await approveRun(prisma, run.id, { kind: 'publishable' })).toEqual({
+      ok: false,
+      code: 'NOT_PENDING_APPROVAL',
+    });
   });
 });
 
