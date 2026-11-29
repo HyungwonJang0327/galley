@@ -58,7 +58,7 @@ running일 때만 폴링한다. 실행은 워커가 한다. (decisions/run-locat
 ### 파이프라인 단계 (순서 고정)
 
 `근거 수집 → 벨로그 본문 → 근거 검증 → 링크드인 → Zenn → 삽화 → 발행정보·썸네일` (7단계, decisions/evidence-collection.md · 삽화는 decisions/illustrations.md)
-상태 머신: `실행 → 승인 대기 → (수정 지시 → 시작 단계부터 재실행) → 완료`. 근거 검증의 unsupported는 표시 조건이지 실패가 아니다. 재실행은 **시작 단계 + 이후 전부**(Select 지정 우선, 없으면 지시에 "근거·커밋·코드"가 있으면 근거 수집부터·없으면 본문부터). 범위에 없던 앞 단계는 `carried`(이전 결과 유지) — decisions/evidence-collection.md.
+상태 머신: `실행 → 승인 대기 → (수정 지시 → 시작 단계부터 재실행) → 완료`. 승인에는 등급이 있다 — `publishable`(posts 복사·큐 완료 이동) | `closed`(발행하지 않고 Run만 닫음, 메모 필수). 상태는 둘 다 `done`이고 등급은 필수 입력이다(decisions/approval-kinds.md). 근거 검증의 unsupported는 표시 조건이지 실패가 아니다. 재실행은 **시작 단계 + 이후 전부**(Select 지정 우선, 없으면 지시에 "근거·커밋·코드"가 있으면 근거 수집부터·없으면 본문부터). 범위에 없던 앞 단계는 `carried`(이전 결과 유지) — decisions/evidence-collection.md.
 **시리즈**는 `주제_큐.md`의 표기로만 존재한다(편 줄 태그 `[A-1]`, 후보 `### 시리즈` 아래 정의 줄 `시리즈 A. <이름> (<메모>)`). DB는 `seriesKey`·`episodeNo` 캐시뿐, 이름·편 목록은 매번 파일에서. 태그는 표시 제목·매칭 키·슬러그에 안 들어가고 화면은 배지로 보인다. 발행 제목 `| 시리즈명 N편`·Zenn `(第N回)`, `(기존 글)` 편은 실행 대상이 아니다 — decisions/series.md.
 
 ### 폴더 구조
@@ -130,7 +130,7 @@ Galley/
 - **회사 리포 경로(`~/Desktop/Flowing-Repository`, `Flowing-Legacy`)를 열지 않는다.** 클린룸.
 - **`~/Desktop/blog`의 기존 파일을 덮어쓰지 않는다.** 산출물은 새 슬러그 폴더(`posts/<슬러그>/`)에만 쓴다.
   - 예외: `주제_큐.md`는 Galley가 쓸 수 있는 유일한 기존 파일. 단 **섹션 구조(대기/후보/보류/완료)·줄 순서를 깨지 않는다.**
-  - 예외: **Galley가 승인해 쓴 `posts/<슬러그>/`는 같은 주제의 재승인이 덮어쓴다**(DB에 그 주제·그 슬러그의 승인된 Run이 있을 때만). 글 제목이 바뀌었으면 직전 승인이 쓴 5개 이름만, 삽화 이름이 바뀌었으면 직전 승인이 쓴 그 삽화 파일만, 승인이 확정된 뒤, **지우지 않고 `DATA_DIR/replaced/`로 옮긴다.** 그 밖의 파일은 건드리지 않는다. blog 폴더의 파일을 없애는 코드는 이 옮기기(다른 볼륨이면 복사가 확인된 뒤 원본 제거)와 Galley 자신의 임시 파일 정리뿐이다 — 그 밖에 지우는 코드를 만들지 않는다. decisions/topic-slug.md 규칙 4.
+  - 예외: **Galley가 승인해 쓴 `posts/<슬러그>/`는 같은 주제의 재승인이 덮어쓴다**(DB에 그 주제·그 슬러그의 승인된 Run이 있을 때만 — posts에 쓰지 않은 `closed` 승인은 세지 않는다, decisions/approval-kinds.md). 글 제목이 바뀌었으면 직전 승인이 쓴 5개 이름만, 삽화 이름이 바뀌었으면 직전 승인이 쓴 그 삽화 파일만, 승인이 확정된 뒤, **지우지 않고 `DATA_DIR/replaced/`로 옮긴다.** 그 밖의 파일은 건드리지 않는다. blog 폴더의 파일을 없애는 코드는 이 옮기기(다른 볼륨이면 복사가 확인된 뒤 원본 제거)와 Galley 자신의 임시 파일 정리뿐이다 — 그 밖에 지우는 코드를 만들지 않는다. decisions/topic-slug.md 규칙 4.
 - **공개 발행 API(velog 공개, Zenn 公開)를 호출하는 코드를 만들지 않는다.** Zenn은 `published:false`(下書き)까지만.
 - **루트 `/`는 홈(요약 대시보드).** `app/(dashboard)/page.tsx`가 셸 안에서 그린다. redirect 아님(2026-09-09 결정 변경 — decisions/navigation.md). 목록형(A)의 변형 "요약형"이며 새 패턴이 아니다.
 - **`packages/ui`에 도메인 단어(주제·큐·실행·Zenn·벨로그) 금지.** ui는 `Badge` variant를 알지 "승인 대기"를 모른다.

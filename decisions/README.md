@@ -62,3 +62,4 @@
 - ui-roadmap — galley-ui 고도화 로드맵(Q1~Q4→1.0)을 닫고 개별 항목만 남김. 새 컴포넌트는 Galley 자리가 생길 때, 1.0은 리허설 뒤 /decide(P7l 재계획)
 - illustrations — 본문 삽화(소프트 UI v2, 한국어+일본어 캡션판)를 Galley 산출물에 넣는다. 단계 형태는 착수 시 /decide, 썸네일 v2(RH3)와 한 묶음(RH4)
 - review-questions — 확인 질문(규칙으로 2~3개 골라 묻고, 답한 곳만 고친다 — 이전 본문 입력 + 문단 diff 검사). MVP 포함, RH5 합침
+- approval-kinds — 승인 등급(승인은 done 하나, 종류는 Run의 approvalKind: publishable | closed + 판정 메모. closed는 Run만 닫는다)
