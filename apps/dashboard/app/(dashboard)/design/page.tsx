@@ -49,6 +49,7 @@ import {
   PaginationShortDemo,
   PopoverAtBottomDemo,
   PopoverDemo,
+  PopoverInDialogDemo,
   RadioGroupDemo,
   RadioGroupDisabledDemo,
   RadioGroupHorizontalDemo,
@@ -778,6 +779,15 @@ export default function DesignPage() {
             </span>
             <div className={styles.row}>
               <PopoverDemo />
+            </div>
+          </div>
+          <div className={styles.group}>
+            <span className={styles.groupLabel}>
+              Dialog 안에서: Esc 한 번과 Dialog 안쪽 클릭은 팝오버만 닫는다. Dialog 밖(배경)을
+              누르면 팝오버와 Dialog가 같이 닫힌다
+            </span>
+            <div className={styles.row}>
+              <PopoverInDialogDemo />
             </div>
           </div>
         </Card>

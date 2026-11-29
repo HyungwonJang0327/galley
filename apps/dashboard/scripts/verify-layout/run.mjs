@@ -27,6 +27,7 @@ import { verifySwitch } from './switch.mjs';
 import { verifyToast } from './toast.mjs';
 import { verifyNotFound } from './not-found.mjs';
 import { verifyPopover } from './popover.mjs';
+import { verifyPopoverInDialog } from './popover-in-dialog.mjs';
 import { verifyRadio } from './radio.mjs';
 
 const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -124,6 +125,7 @@ async function main() {
         verifyRadio,
         verifyFormField,
         verifyPopover,
+        verifyPopoverInDialog,
         verifyInlineAlert,
         verifySkeleton,
         verifyAvatar,
