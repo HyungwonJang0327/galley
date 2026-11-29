@@ -97,8 +97,16 @@ export interface RunListStep {
   finishedAt: Date | null;
 }
 
+/** 승인 등급과 판정 메모(decisions/approval-kinds.md) — 승인(done)된 실행에만 값이 있다. 등급 도입 전 승인은 둘 다 null. */
+export interface RunApproval {
+  approvalKind: string | null;
+  approvalNote: string | null;
+}
+
+const RUN_APPROVAL_SELECT = { approvalKind: true, approvalNote: true } satisfies Prisma.RunSelect;
+
 /** 목록 한 줄. 단계 7개의 상태·출처를 같이 준다 — 원형 진행 인디케이터·마지막 단계 미리보기용. */
-export interface RunListItem extends RunSummary {
+export interface RunListItem extends RunSummary, RunApproval {
   steps: RunListStep[];
 }
 
@@ -134,6 +142,7 @@ export async function listRuns(
     take: filter.limit,
     select: {
       ...RUN_SUMMARY_SELECT,
+      ...RUN_APPROVAL_SELECT,
       steps: {
         orderBy: { order: 'asc' },
         select: { name: true, status: true, origin: true, sourceRunId: true, finishedAt: true },
@@ -156,7 +165,7 @@ export interface RunHistoryStep {
 }
 
 /** 이력 한 줄. 단계의 사용량·소요를 같이 준다 — 합계는 화면이 낸다(총비용은 저장하지 않는다, decisions/model-selection.md). */
-export interface RunHistoryItem extends RunSummary {
+export interface RunHistoryItem extends RunSummary, RunApproval {
   steps: RunHistoryStep[];
 }
 
@@ -173,6 +182,7 @@ export async function listRunHistory(
     take: options.limit,
     select: {
       ...RUN_SUMMARY_SELECT,
+      ...RUN_APPROVAL_SELECT,
       steps: {
         orderBy: { order: 'asc' },
         select: {
@@ -217,7 +227,7 @@ export interface RunStepDetail {
   finishedAt: Date | null;
 }
 
-export interface RunDetail extends RunSummary {
+export interface RunDetail extends RunSummary, RunApproval {
   /** 워커 실행 상태(queued | running | interrupted). 폴링 여부는 검수 상태(`status`)로 정한다. */
   workerState: string;
   heartbeat: Date | null;
@@ -236,6 +246,7 @@ export async function getRunWithSteps(prisma: PrismaClient, id: string): Promise
     where: { id },
     select: {
       ...RUN_SUMMARY_SELECT,
+      ...RUN_APPROVAL_SELECT,
       workerState: true,
       heartbeat: true,
       instruction: true,
